@@ -1,0 +1,169 @@
+"""
+Deney betiği: model × yöntem × soru matrisini çalıştırır, her soruyu JSONL'e anında yazar.
+
+    python -m eval.calistir --model qwen3.5:4b --yontem cot
+    python -m eval.calistir --model qwen3.5:4b --yontem hepsi --n 20   # hızlı deneme
+    python -m eval.calistir --model hepsi --yontem hepsi               # tam matris (gece)
+
+Kaldığı yerden devam eder: results/ altındaki tüm kayıtlarda aynı (id, model, yontem)
+varsa soru atlanır. Bağlantı hatasıyla biten kayıtlar tamamlanmış sayılmaz, tekrar denenir.
+"""
+import argparse
+import json
+import os
+import re
+import sys
+from datetime import datetime
+from pathlib import Path
+
+from tqdm import tqdm
+
+from cozucu.ayarlar import (COT_SC_M, COT_SC_SICAKLIK, DUSUNME, PILOT_MODELLERI, PILOT_SET,
+                            SICAKLIK, SONUC_KLASORU)
+from cozucu.cevap import esit_mi
+from cozucu.model_client import modelleri_listele
+from cozucu.solvers import YONTEMLER
+from cozucu.solvers.promptlar import PROMPT_SURUMU
+from cozucu.veri import jsonl_oku, ornekleri_yukle
+
+ARDISIK_BAGLANTI_HATASI_SINIRI = 3
+KAYIT_ALANLARI = ["kod", "kod_hatasi", "kod_ciktisi", "cot_cevap", "pal_cevap", "uzlasma",
+                  "yerine_koyma", "guven", "guven_skoru", "oy_dagilimi", "oy_orani", "ornek_cevaplar"]
+
+
+def guvenli_ad(ad: str) -> str:
+    """Model adını Windows dosya adına uygun hâle getirir: qwen3.5:4b → qwen3.5_4b."""
+    return re.sub(r"[^A-Za-z0-9._-]", "_", ad)
+
+
+def baglanti_hatasi_mi(kayit: dict) -> bool:
+    hata = kayit.get("hata") or ""
+    return "bağlanılamadı" in hata
+
+
+def tamamlananlar(klasor: Path) -> set[tuple[str, str, str]]:
+    """Daha önce kaydedilmiş (id, model, yontem) üçlüleri. Bozuk son satırlar atlanır."""
+    sonuc = set()
+    for dosya in Path(klasor).glob("*.jsonl"):
+        for k in jsonl_oku(dosya):
+            if not baglanti_hatasi_mi(k):
+                sonuc.add((str(k.get("id")), k.get("model"), k.get("yontem")))
+    return sonuc
+
+
+def kayit_olustur(ornek: dict, model: str, yontem: str, sonuc: dict) -> dict:
+    tahmin = sonuc.get("tahmin")
+    kayit = {
+        "id": ornek["id"], "model": model, "yontem": yontem,
+        "tur": ornek.get("tur"), "yazim": ornek.get("yazim"), "kaynak": ornek.get("kaynak"),
+        "soru": ornek["soru"], "dogru_cevap": ornek.get("dogru_cevap"),
+        "tahmin": tahmin,
+        "dogru_mu": esit_mi(tahmin, ornek.get("dogru_cevap")),
+        "ham_cikti": sonuc.get("ham_cikti", ""),
+        "hata": sonuc.get("hata"),
+    }
+    kayit.update({alan: sonuc.get(alan) for alan in KAYIT_ALANLARI})
+    kayit.update({
+        "sure_sn": sonuc.get("sure_sn"),
+        "token": sonuc.get("token"),
+        "zaman": datetime.now().isoformat(timespec="seconds"),
+        "ayarlar": {"sicaklik": SICAKLIK, "cot_sc_m": COT_SC_M, "cot_sc_sicaklik": COT_SC_SICAKLIK,
+                    "dusunme": DUSUNME, "prompt_surumu": PROMPT_SURUMU},
+    })
+    return kayit
+
+
+def satir_yaz(dosya, kayit: dict) -> None:
+    """Satırı yazar ve diske zorlar: laptop kapanırsa en fazla son soru kaybolur."""
+    dosya.write(json.dumps(kayit, ensure_ascii=False) + "\n")
+    dosya.flush()
+    os.fsync(dosya.fileno())
+
+
+def yarim_satiri_kapat(yol: Path) -> None:
+    """Kesintide yarım kalmış son satır '\\n' ile bitmiyorsa yeni kayıt ona yapışmasın diye kapatır."""
+    if yol.exists() and yol.stat().st_size:
+        with open(yol, "rb") as f:
+            f.seek(-1, os.SEEK_END)
+            son = f.read(1)
+        if son != b"\n":
+            with open(yol, "ab") as f:
+                f.write(b"\n")
+
+
+def modelleri_coz(secim: str) -> list[str]:
+    """'hepsi' = kurulu pilot modelleri, 'tum' = Ollama'daki tüm sohbet modelleri, yoksa verilen ad(lar)."""
+    kurulu = modelleri_listele()
+    if secim in ("hepsi", "tum"):
+        if not kurulu:
+            sys.exit("Ollama'ya ulaşılamadı veya kurulu model yok. 'ollama serve' çalışıyor mu?")
+        return kurulu if secim == "tum" else [m for m in PILOT_MODELLERI if m in kurulu]
+    return [m.strip() for m in secim.split(",") if m.strip()]
+
+
+def yontemleri_coz(secim: str) -> list[str]:
+    if secim == "hepsi":
+        return list(YONTEMLER)
+    secilen = [y.strip() for y in secim.split(",") if y.strip()]
+    bilinmeyen = [y for y in secilen if y not in YONTEMLER]
+    if bilinmeyen:
+        sys.exit(f"Bilinmeyen yöntem: {bilinmeyen}. Seçenekler: {', '.join(YONTEMLER)} veya hepsi")
+    return secilen
+
+
+def calistir(modeller: list[str], yontemler: list[str], ornekler: list[dict], cikti: Path) -> int:
+    """Matrisi çalıştırır; yazılan yeni kayıt sayısını döndürür."""
+    cikti = Path(cikti)
+    cikti.mkdir(parents=True, exist_ok=True)
+    yapilan = tamamlananlar(cikti)
+    tarih = datetime.now().strftime("%Y-%m-%d")
+    yazilan = 0
+    for model in modeller:
+        for yontem in yontemler:
+            kalan = [o for o in ornekler if (str(o["id"]), model, yontem) not in yapilan]
+            if not kalan:
+                print(f"[atla] {model} / {yontem}: tümü zaten kayıtlı")
+                continue
+            yol = cikti / f"{tarih}_{guvenli_ad(model)}_{yontem}.jsonl"
+            yarim_satiri_kapat(yol)
+            ardisik_hata = 0
+            with open(yol, "a", encoding="utf-8", newline="\n") as dosya:
+                for ornek in tqdm(kalan, desc=f"{model} / {yontem}", unit="soru"):
+                    try:
+                        sonuc = YONTEMLER[yontem](model, ornek["soru"], ornek)
+                    except Exception as e:  # beklenmeyen hata da deneyi durdurmaz
+                        sonuc = {"tahmin": None, "hata": f"{type(e).__name__}: {e}"}
+                    kayit = kayit_olustur(ornek, model, yontem, sonuc)
+                    satir_yaz(dosya, kayit)
+                    yazilan += 1
+                    ardisik_hata = ardisik_hata + 1 if baglanti_hatasi_mi(kayit) else 0
+                    if ardisik_hata >= ARDISIK_BAGLANTI_HATASI_SINIRI:
+                        print(f"\nOllama'ya art arda {ardisik_hata} kez bağlanılamadı; deney durduruldu. "
+                              "Ollama'yı başlatıp aynı komutu tekrar çalıştırın, kaldığı yerden devam eder.")
+                        return yazilan
+    return yazilan
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Model × yöntem deneylerini çalıştırır.")
+    ap.add_argument("--model", required=True, help="model adı, virgüllü liste, 'hepsi' veya 'tum'")
+    ap.add_argument("--yontem", default="hepsi", help=f"{', '.join(YONTEMLER)} veya hepsi")
+    ap.add_argument("--veri", type=Path, default=PILOT_SET, help="JSONL test seti veya veri klasörü")
+    ap.add_argument("--n", type=int, default=None, help="yalnızca ilk N soru (hızlı deneme)")
+    ap.add_argument("--cikti", type=Path, default=SONUC_KLASORU, help="sonuç klasörü")
+    args = ap.parse_args(argv)
+
+    ornekler = ornekleri_yukle(args.veri)
+    if args.n:
+        ornekler = ornekler[:args.n]
+    modeller, yontemler = modelleri_coz(args.model), yontemleri_coz(args.yontem)
+    if not modeller:
+        sys.exit("Çalıştırılacak model yok (pilot modelleri kurulu değil mi? 'ollama list').")
+    print(f"{len(modeller)} model × {len(yontemler)} yöntem × {len(ornekler)} soru")
+    yazilan = calistir(modeller, yontemler, ornekler, args.cikti)
+    print(f"{yazilan} yeni kayıt yazıldı → {args.cikti}")
+    return yazilan
+
+
+if __name__ == "__main__":
+    main()

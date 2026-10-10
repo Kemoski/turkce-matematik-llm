@@ -1,0 +1,131 @@
+# Türkçe Matematik Sorusu Çözme ve Cevap Doğrulama (Pilot)
+
+Yerel (Ollama) açık kaynaklı LLM'lerle Türkçe matematik sorularını beş yöntemle çözen ve
+cevabı modelden bağımsız kontrollerle (kod çalıştırma, uzlaşma, yerine koyma) doğrulayıp
+**güven skoru** üreten sistem. Selçuk Üniversitesi Bilgisayar Mühendisliği öğrenci projesi.
+
+| Yöntem | Açıklama | Model çağrısı |
+|---|---|---|
+| `zero_shot` | Doğrudan cevap (baseline) | 1 |
+| `cot` | Düşünce zinciri: adım adım çözüm | 1 |
+| `cot_sc` | Öz-tutarlılık: 3 CoT örneği (sıcaklık 0.7) + çoğunluk oyu | 3 |
+| `pal` | Model Python kodu yazar, kod sandbox'ta çalışır | 1 |
+| `pal_dogrulama` | CoT + PAL + uzlaşma + yerine koyma + güven skoru | 2 |
+
+## 1. Kurulum (Windows)
+
+Gereksinimler: Python 3.11+, [Ollama](https://ollama.com/download), 8 GB VRAM'li bir GPU önerilir.
+
+```powershell
+git clone <depo-adresi> llm_soru
+cd llm_soru
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+Modelleri indirin (her biri birkaç GB):
+
+```powershell
+ollama pull qwen3.5:4b
+ollama pull qwen3.5:9b
+ollama pull gemma4:e4b
+ollama list
+```
+
+Sözel sorular için veri setini indirin (`veri_setleri/gsm8k_tr_v02/` altına iner):
+
+```powershell
+python indir.py gsm8k_tr_v02
+```
+
+## 2. Testler
+
+```powershell
+pytest                 # gerçek model gerektirmez (sahte Ollama ile)
+pytest -m ollama       # gerçek Ollama ile duman testi (Ollama açık olmalı)
+```
+
+## 3. Pilot test seti
+
+`data/pilot_test.jsonl` depoda hazırdır (50 sözel + 30 fonksiyon + 20 denklem). Yeniden üretmek için:
+
+```powershell
+python -m data.pilot_seti_olustur
+```
+
+Çıktı deterministiktir (seed = 42); aynı komut her zaman aynı dosyayı üretir.
+
+## 4. Deneyler
+
+```powershell
+# hızlı deneme: tek model, tüm yöntemler, ilk 20 soru
+python -m eval.calistir --model qwen3.5:4b --yontem hepsi --n 20
+
+# tek yöntem, tüm set
+python -m eval.calistir --model qwen3.5:4b --yontem cot
+
+# tam matris: 3 model × 5 yöntem × 100 soru (bir gece sürer)
+python -m eval.calistir --model hepsi --yontem hepsi
+```
+
+- `--model`: model adı, virgüllü liste, `hepsi` (kurulu pilot modelleri) veya `tum` (Ollama'daki tüm modeller).
+- `--yontem`: yöntem adı, virgüllü liste veya `hepsi`.
+- `--veri`: varsayılan `data/pilot_test.jsonl`; bir veri klasörü de verilebilir.
+- `--n`: yalnızca ilk N soru.
+
+Sonuçlar `results/<tarih>_<model>_<yontem>.jsonl` dosyalarına **her sorudan sonra** yazılır.
+Deney yarıda kesilirse (laptop kapandı, Ctrl+C) aynı komutu tekrar çalıştırın: kayıtlı sorular atlanır.
+Ollama kapanırsa betik 3 ardışık bağlantı hatasından sonra durur; Ollama'yı açıp komutu tekrarlayın.
+
+## 5. Analiz
+
+```powershell
+python -m eval.analiz --sonuclar results/
+```
+
+`results/analiz/` altında: `ozet.csv` (doğruluk, %95 Wilson aralığı, süre, token, PAL kod hata oranı),
+`kirilim_tur.csv`, `kirilim_yazim.csv`, `guven_gruplari.csv`, `ece.csv` ve grafikler
+(`dogruluk_cubuk.png`, `sure_dogruluk.png`, `guven_dogruluk.png`). Yanlış cevaplar: `results/hatalar.csv`.
+
+## 6. Arayüz
+
+```powershell
+streamlit run app/streamlit_app.py
+```
+
+Kenar çubuğundan model, yöntem, sıcaklık ve veri seti seçilir. Sekmeler: test setinden soru,
+kendi sorum, karşılaştırma, sonuçlar, toplu test.
+
+## 7. Demo senaryosu
+
+1. **Kendi sorum** sekmesine `fx fonksiyonu x^2 + 3X + 5'tir, f(4) kaçtır?` yazın, yöntem `pal_dogrulama`
+   → çalıştırılan kod, CoT = PAL = 33, uzlaşma ✅, güven 🟢.
+2. Aynı soruyu `zero_shot` ile çözün → model hesap yapmadan tahmin eder ve yanılabilir (qwen3.5:4b ile 26 verdi).
+   **Karşılaştırma** sekmesi ikisini yan yana gösterir.
+3. **Sonuçlar** sekmesi veya `python -m eval.analiz` → yöntemlere göre doğruluk ve güven gruplarına göre doğruluk.
+
+## 8. Klasör yapısı
+
+```
+cozucu/            çekirdek paket
+  ayarlar.py       tüm sabitler (Ollama adresi, modeller, sıcaklık, zaman aşımları, tohum)
+  model_client.py  Ollama istemcisi (/api/tags, /api/chat)
+  cevap.py         cevap ayıklama (\boxed{} > "Cevap:" > son sayı) ve toleranslı karşılaştırma
+  veri.py          veri seti okuma (sütun adı otomatik bulma, JSONL)
+  solvers/         5 yöntem, ortak arayüz coz(model, soru, ornek) -> dict
+  verifiers/       kod sandbox'ı, uzlaşma, yerine koyma, güven skoru
+data/              soru üretici + pilot test seti
+eval/              deney betiği + analiz
+app/               Streamlit arayüzü
+tests/             pytest (sahte Ollama ile)
+indir.py           veri seti indirici
+```
+
+## 9. Sınırlamalar
+
+- Yerine koyma testi yalnızca test setindeki üretilmiş fonksiyon/denklem sorularında çalışır;
+  serbest sorularda güven yalnızca CoT–PAL uzlaşmasına dayanır.
+- CoT ve PAL aynı modelden geldiği için aynı yanlışta uzlaşabilirler (özellikle soru yanlış anlaşıldığında).
+- PAL sandbox'ı AST denetimi + ayrı süreç + zaman aşımıdır; işletim sistemi düzeyinde bir yalıtım değildir.
+- n = 100 küçük bir örneklemdir; sonuçlar %95 güven aralıklarıyla birlikte yorumlanmalıdır.
