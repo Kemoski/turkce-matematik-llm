@@ -1,0 +1,9 @@
+requests
+pandas
+pyarrow
+streamlit
+sympy
+matplotlib
+tqdm
+pytest
+huggingface_hub
