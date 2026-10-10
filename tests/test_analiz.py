@@ -52,8 +52,9 @@ def test_analiz_dosyalari_uretir(tmp_path):
     cikti = tmp_path / "analiz"
     for ad in ("ozet", "kirilim_tur", "kirilim_yazim", "guven_gruplari", "ece"):
         assert (cikti / f"{ad}.csv").exists()
-    for png in ("dogruluk_cubuk.png", "sure_dogruluk.png", "guven_dogruluk.png"):
-        assert (cikti / png).stat().st_size > 5000
+    for png in ("dogruluk_cubuk", "kirilim_tur", "kirilim_yazim", "guven_dogruluk", "kalibrasyon",
+                "sure_dogruluk", "sure_dagilimi", "token"):
+        assert (cikti / f"{png}.png").stat().st_size > 5000, png
     assert (tmp_path / "hatalar.csv").exists()
 
     ozet = tablolar["ozet"]
@@ -78,6 +79,16 @@ def test_mukerrer_kayitta_sonuncusu_gecerli(tmp_path):
         f.write(json.dumps(satir) + "\n" + json.dumps({**satir, "dogru_mu": True}) + "\n")
     df = analiz.yukle(tmp_path)
     assert len(df) == 1 and bool(df["dogru_mu"].iloc[0]) is True
+
+
+def test_guven_bilgisi_olmayan_sonuclarda_ilgili_grafikler_atlanir(tmp_path):
+    satir = {"id": "a", "model": "m", "yontem": "cot", "tur": "sozel", "yazim": "standart",
+             "dogru_mu": True, "sure_sn": 1.0, "token": 10}
+    (tmp_path / "x.jsonl").write_text(json.dumps(satir) + "\n", encoding="utf-8")
+    df = analiz.yukle(tmp_path)
+    figurler = analiz.grafikler(df, analiz.tablolari_hesapla(df))
+    assert "guven_dogruluk" not in figurler and "kalibrasyon" not in figurler
+    assert {"dogruluk_cubuk", "kirilim_tur", "sure_dagilimi", "token"} <= figurler.keys()
 
 
 def test_bos_klasor_hata_verir(tmp_path):

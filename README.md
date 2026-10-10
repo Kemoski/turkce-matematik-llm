@@ -85,8 +85,21 @@ python -m eval.analiz --sonuclar results/
 ```
 
 `results/analiz/` altında: `ozet.csv` (doğruluk, %95 Wilson aralığı, süre, token, PAL kod hata oranı),
-`kirilim_tur.csv`, `kirilim_yazim.csv`, `guven_gruplari.csv`, `ece.csv` ve grafikler
-(`dogruluk_cubuk.png`, `sure_dogruluk.png`, `guven_dogruluk.png`). Yanlış cevaplar: `results/hatalar.csv`.
+`kirilim_tur.csv`, `kirilim_yazim.csv`, `guven_gruplari.csv`, `ece.csv` ve 8 grafik:
+
+| Grafik | Gösterdiği |
+|---|---|
+| `dogruluk_cubuk.png` | Yöntem × model doğruluk, %95 Wilson hata çubuklarıyla |
+| `kirilim_tur.png` | Soru türüne (sözel / fonksiyon / denklem) göre doğruluk |
+| `kirilim_yazim.png` | Standart / gayriresmî yazıma göre doğruluk |
+| `guven_dogruluk.png` | Güven etiketine göre doğruluk (doğrulamanın kanıtı) |
+| `kalibrasyon.png` | Güvenilirlik diyagramı: güven skoru ↔ gerçek doğruluk, ECE |
+| `sure_dogruluk.png` | Ortalama süre – doğruluk dengesi |
+| `sure_dagilimi.png` | Soru başına süre dağılımı (kutu grafiği) |
+| `token.png` | Yönteme göre ortalama token |
+
+Grafikler renksiz basılabilmesi için gri ton ve desenle çizilir. Aynı grafikler arayüzün
+**📊 Sonuçlar** sekmesinde de seçilerek görüntülenebilir. Yanlış cevaplar: `results/hatalar.csv`.
 
 ## 6. Arayüz
 

@@ -9,7 +9,14 @@ Deney sonuçlarının analizi (CLAUDE.md §8.5).
   kirilim_yazim.csv   doğruluk, yazıma göre (standart / gayriresmî)
   guven_gruplari.csv  güven etiketine göre doğruluk — doğrulamanın işe yaradığının kanıtı
   ece.csv             beklenen kalibrasyon hatası (guven_skoru, 5 kutu)
-  dogruluk_cubuk.png, sure_dogruluk.png, guven_dogruluk.png
+  dogruluk_cubuk.png  yöntem × model doğruluk (Wilson hata çubuklarıyla)
+  kirilim_tur.png     soru türüne göre doğruluk (model başına panel)
+  kirilim_yazim.png   standart / gayriresmî yazıma göre doğruluk
+  guven_dogruluk.png  güven etiketine göre doğruluk
+  kalibrasyon.png     güvenilirlik diyagramı (güven skoru ↔ gerçek doğruluk, ECE)
+  sure_dogruluk.png   ortalama süre – doğruluk saçılımı
+  sure_dagilimi.png   soru başına süre dağılımı (kutu grafiği)
+  token.png           yönteme göre ortalama token
   ../hatalar.csv      yanlış cevaplanan sorular (hata analizi için)
 """
 import argparse
@@ -21,6 +28,7 @@ import matplotlib
 matplotlib.use("Agg")  # ekransız ortamda PNG üretimi
 import matplotlib.pyplot as plt
 import pandas as pd
+from matplotlib.figure import Figure
 
 from cozucu.ayarlar import SONUC_KLASORU
 from cozucu.veri import jsonl_oku
@@ -28,6 +36,8 @@ from cozucu.veri import jsonl_oku
 YONTEM_SIRASI = ["zero_shot", "cot", "cot_sc", "pal", "pal_dogrulama"]
 GUVEN_SIRASI = ["yuksek", "orta", "dusuk"]
 PAL_YONTEMLERI = ["pal", "pal_dogrulama"]
+EKSEN_ETIKETLERI = {"sozel": "Sözel", "fonksiyon": "Fonksiyon", "denklem": "Denklem",
+                    "standart": "Standart", "gayriresmi": "Gayriresmî"}
 # Rapor renksiz basılacağı için seriler gri ton + desen + işaretle ayrılır.
 GRI_TONLAR = ["#f2f2f2", "#bdbdbd", "#7a7a7a", "#404040", "#ffffff"]
 DESENLER = ["", "//", "..", "xx", "\\\\"]
@@ -146,36 +156,47 @@ def _eksen_sade(ax):
     ax.set_axisbelow(True)
 
 
-def dogruluk_grafigi(ozet: pd.DataFrame, yol: Path) -> None:
-    """Yöntem × model doğruluk çubukları; hata çubukları %95 Wilson aralığı."""
-    yontemler = [y for y in YONTEM_SIRASI if y in set(ozet["yontem"])]
-    modeller = sorted(ozet["model"].unique())
-    genislik = 0.8 / max(len(modeller), 1)
-    fig, ax = plt.subplots(figsize=(9, 4.8))
-    for i, model in enumerate(modeller):
-        m = ozet[ozet["model"] == model].set_index("yontem").reindex(yontemler)
-        xler = [j + (i - (len(modeller) - 1) / 2) * genislik for j in range(len(yontemler))]
-        hata = [m["dogruluk"] - m["ga_alt"], m["ga_ust"] - m["dogruluk"]]
-        ax.bar(xler, m["dogruluk"], genislik * 0.92, label=model,
+def _gruplu_cubuk(ax, df: pd.DataFrame, x_alan: str, x_sira: list, seri_alan: str, deger_alan: str,
+                  seriler: list | None = None, alt: str | None = None, ust: str | None = None) -> None:
+    """x_sira gruplarında her seri için yan yana çubuk; alt/ust verilirse hata çubuğu çizer."""
+    seriler = seriler or list(dict.fromkeys(df[seri_alan]))
+    genislik = 0.8 / max(len(seriler), 1)
+    for i, seri in enumerate(seriler):
+        g = df[df[seri_alan] == seri].set_index(x_alan).reindex(x_sira)
+        xler = [j + (i - (len(seriler) - 1) / 2) * genislik for j in range(len(x_sira))]
+        degerler = g[deger_alan].to_numpy(dtype=float)
+        hata = [degerler - g[alt].to_numpy(dtype=float), g[ust].to_numpy(dtype=float) - degerler] if alt else None
+        ax.bar(xler, degerler, genislik * 0.92, label=seri,
                color=GRI_TONLAR[i % len(GRI_TONLAR)], hatch=DESENLER[i % len(DESENLER)],
                edgecolor="black", linewidth=0.6, yerr=hata, capsize=2,
                error_kw={"elinewidth": 0.8, "ecolor": "black"})
-    ax.set_xticks(range(len(yontemler)), yontemler)
+    ax.set_xticks(range(len(x_sira)), x_sira)
+
+
+def _mevcut_yontemler(df: pd.DataFrame) -> list[str]:
+    return [y for y in YONTEM_SIRASI if y in set(df["yontem"])] + \
+           sorted(set(df["yontem"]) - set(YONTEM_SIRASI))
+
+
+def dogruluk_grafigi(ozet: pd.DataFrame) -> Figure:
+    """Yöntem × model doğruluk çubukları; hata çubukları %95 Wilson aralığı."""
+    fig, ax = plt.subplots(figsize=(9, 4.8))
+    _gruplu_cubuk(ax, ozet, "yontem", _mevcut_yontemler(ozet), "model", "dogruluk",
+                  seriler=sorted(ozet["model"].unique()), alt="ga_alt", ust="ga_ust")
     ax.set_ylabel("Doğruluk (%)")
     ax.set_ylim(0, 105)
     ax.set_title("Yöntem ve modele göre doğruluk (hata çubuğu: %95 Wilson aralığı)")
-    ax.legend(title="Model", frameon=False, ncols=min(len(modeller), 3), loc="upper left")
+    ax.legend(title="Model", frameon=False, ncols=3, loc="upper left")
     _eksen_sade(ax)
     fig.tight_layout()
-    fig.savefig(yol, dpi=150)
-    plt.close(fig)
+    return fig
 
 
-def sure_dogruluk_grafigi(ozet: pd.DataFrame, yol: Path) -> None:
+def sure_dogruluk_grafigi(ozet: pd.DataFrame) -> Figure:
     """Ortalama süre – doğruluk saçılımı; her nokta bir model × yöntem, işaret şekli modeli gösterir."""
     fig, ax = plt.subplots(figsize=(8, 4.8))
     for i, (model, g) in enumerate(ozet.groupby("model")):
-        ax.scatter(g["ort_sure_sn"], g["dogruluk"], s=55, marker=ISARETLER[i % len(ISARETLER)],
+        ax.scatter(g["ort_sure_sn"].to_numpy(dtype=float), g["dogruluk"].to_numpy(dtype=float), s=55, marker=ISARETLER[i % len(ISARETLER)],
                    facecolor=GRI_TONLAR[(i + 1) % len(GRI_TONLAR)], edgecolor="black",
                    linewidth=0.7, label=model, zorder=3)
         for _, r in g.iterrows():
@@ -187,26 +208,24 @@ def sure_dogruluk_grafigi(ozet: pd.DataFrame, yol: Path) -> None:
     ax.legend(title="Model", frameon=False)
     _eksen_sade(ax)
     fig.tight_layout()
-    fig.savefig(yol, dpi=150)
-    plt.close(fig)
+    return fig
 
 
-def guven_grafigi(gruplar: pd.DataFrame, yol: Path) -> None:
+def guven_grafigi(gruplar: pd.DataFrame) -> Figure | None:
     """Güven etiketine göre doğruluk; iyi bir doğrulayıcıda yüksek > orta > düşük olmalı."""
     if gruplar.empty:
-        return
-    gruplar = gruplar.assign(seri=gruplar["model"] + " / " + gruplar["yontem"])
+        return None
+    gruplar = gruplar.assign(seri=gruplar["model"] + " / " + gruplar["yontem"],
+                             guven=gruplar["guven"].astype(str))
+    fig, ax = plt.subplots(figsize=(9, 4.8))
+    _gruplu_cubuk(ax, gruplar, "guven", GUVEN_SIRASI, "seri", "dogruluk")
     seriler = list(dict.fromkeys(gruplar["seri"]))
     genislik = 0.8 / len(seriler)
-    fig, ax = plt.subplots(figsize=(9, 4.8))
     for i, seri in enumerate(seriler):
         g = gruplar[gruplar["seri"] == seri].set_index("guven").reindex(GUVEN_SIRASI)
-        xler = [j + (i - (len(seriler) - 1) / 2) * genislik for j in range(3)]
-        ax.bar(xler, g["dogruluk"], genislik * 0.92, label=seri,
-               color=GRI_TONLAR[i % len(GRI_TONLAR)], hatch=DESENLER[i % len(DESENLER)],
-               edgecolor="black", linewidth=0.6)
-        for x, (d, n) in zip(xler, zip(g["dogruluk"], g["n"])):
+        for j, (d, n) in enumerate(zip(g["dogruluk"], g["n"])):
             if pd.notna(n):
+                x = j + (i - (len(seriler) - 1) / 2) * genislik
                 ax.annotate(f"n={int(n)}", (x, 0 if pd.isna(d) else d), ha="center", fontsize=6,
                             xytext=(0, 2), textcoords="offset points")
     ax.set_xticks(range(3), ["yüksek", "orta", "düşük"])
@@ -217,30 +236,152 @@ def guven_grafigi(gruplar: pd.DataFrame, yol: Path) -> None:
     ax.legend(frameon=False, fontsize=7, ncols=2, loc="upper right")
     _eksen_sade(ax)
     fig.tight_layout()
-    fig.savefig(yol, dpi=150)
-    plt.close(fig)
+    return fig
+
+
+def kirilim_grafigi(df: pd.DataFrame, alan: str, sira: list[str], baslik: str) -> Figure | None:
+    """Her model için ayrı panel: x = alan değerleri (tür / yazım), çubuklar = yöntemler."""
+    veri = df.dropna(subset=[alan])
+    if veri.empty:
+        return None
+    tablo = (veri.groupby(["model", "yontem", alan])["dogru_mu"].mean().mul(100).reset_index())
+    sira = [s for s in sira if s in set(tablo[alan])]
+    modeller = sorted(tablo["model"].unique())
+    yontemler = _mevcut_yontemler(tablo)
+    fig, eksenler = plt.subplots(1, len(modeller), figsize=(4.2 * len(modeller) + 1.5, 4.6),
+                                 sharey=True, squeeze=False)
+    for ax, model in zip(eksenler[0], modeller):
+        _gruplu_cubuk(ax, tablo[tablo["model"] == model], alan, sira, "yontem", "dogru_mu",
+                      seriler=yontemler)
+        ax.set_xticks(range(len(sira)), [EKSEN_ETIKETLERI.get(s, s) for s in sira])
+        ax.set_title(model, fontsize=10)
+        ax.set_ylim(0, 105)
+        _eksen_sade(ax)
+    eksenler[0][0].set_ylabel("Doğruluk (%)")
+    eksenler[0][-1].legend(title="Yöntem", frameon=False, fontsize=8, loc="upper left",
+                           bbox_to_anchor=(1.01, 1))
+    fig.suptitle(baslik)
+    fig.tight_layout()
+    return fig
+
+
+def kalibrasyon_grafigi(df: pd.DataFrame, kutu: int = 5) -> Figure | None:
+    """
+    Güvenilirlik diyagramı: her kutuda ortalama güven skoru (x) ve gerçek doğruluk (y).
+    Mükemmel kalibrasyonda noktalar köşegen üzerindedir; köşegenin altı aşırı özgüven demektir.
+    """
+    veri = df.dropna(subset=["guven_skoru"])
+    if veri.empty:
+        return None
+    fig, ax = plt.subplots(figsize=(6.4, 5.4))
+    ax.plot([0, 1], [0, 1], linestyle="--", color="black", linewidth=0.8, label="mükemmel kalibrasyon")
+    for i, ((model, yontem), g) in enumerate(veri.groupby(["model", "yontem"])):
+        s = g["guven_skoru"].astype(float)
+        k = (s * kutu).clip(upper=kutu - 1e-9).astype(int)
+        noktalar = g.assign(s=s, k=k).groupby("k").agg(guven=("s", "mean"), dogruluk=("dogru_mu", "mean"),
+                                                         n=("s", "size"))
+        ax.plot(noktalar["guven"], noktalar["dogruluk"], marker=ISARETLER[i % len(ISARETLER)],
+                markersize=8, markerfacecolor=GRI_TONLAR[(i + 1) % len(GRI_TONLAR)],
+                markeredgecolor="black", color="black", linewidth=0.8,
+                linestyle=["-", ":", "-."][i % 3],
+                label=f"{model} / {yontem} (ECE {ece(g['guven_skoru'], g['dogru_mu'], kutu):.2f})")
+        for _, r in noktalar.iterrows():
+            ax.annotate(f"n={int(r['n'])}", (r["guven"], r["dogruluk"]), fontsize=6,
+                        xytext=(4, -9), textcoords="offset points")
+    ax.set_xlim(-0.03, 1.03)
+    ax.set_ylim(-0.03, 1.08)
+    ax.set_xlabel("Ortalama güven skoru")
+    ax.set_ylabel("Gerçek doğruluk oranı")
+    ax.set_title("Kalibrasyon (güvenilirlik) diyagramı")
+    ax.legend(frameon=False, fontsize=7, loc="upper left")
+    _eksen_sade(ax)
+    ax.grid(axis="x", color="#dddddd", linewidth=0.6)
+    fig.tight_layout()
+    return fig
+
+
+def sure_dagilimi_grafigi(df: pd.DataFrame) -> Figure | None:
+    """Soru başına süre dağılımı (kutu grafiği), her model için ayrı panel."""
+    veri = df.assign(sure_sn=pd.to_numeric(df["sure_sn"], errors="coerce")).dropna(subset=["sure_sn"])
+    if veri.empty:
+        return None
+    modeller = sorted(veri["model"].unique())
+    yontemler = _mevcut_yontemler(veri)
+    fig, eksenler = plt.subplots(1, len(modeller), figsize=(4.2 * len(modeller) + 0.8, 4.6),
+                                 sharey=True, squeeze=False)
+    for ax, model in zip(eksenler[0], modeller):
+        m = veri[veri["model"] == model]
+        kutular = [m[m["yontem"] == y]["sure_sn"].to_numpy() for y in yontemler]
+        ax.boxplot(kutular, widths=0.6, patch_artist=True,
+                   boxprops={"facecolor": "#e0e0e0", "edgecolor": "black", "linewidth": 0.7},
+                   medianprops={"color": "black", "linewidth": 1.4},
+                   whiskerprops={"color": "black", "linewidth": 0.7},
+                   capprops={"color": "black", "linewidth": 0.7},
+                   flierprops={"marker": "o", "markersize": 3, "markerfacecolor": "white",
+                               "markeredgecolor": "black"})
+        ax.set_xticks(range(1, len(yontemler) + 1), yontemler, rotation=30, ha="right")
+        ax.set_title(model, fontsize=10)
+        _eksen_sade(ax)
+    eksenler[0][0].set_ylabel("Süre (sn / soru)")
+    fig.suptitle("Soru başına çözüm süresinin dağılımı")
+    fig.tight_layout()
+    return fig
+
+
+def token_grafigi(ozet: pd.DataFrame) -> Figure:
+    """Yöntem × model ortalama üretilen token (model çağrılarının toplamı)."""
+    fig, ax = plt.subplots(figsize=(9, 4.8))
+    _gruplu_cubuk(ax, ozet, "yontem", _mevcut_yontemler(ozet), "model", "ort_token",
+                  seriler=sorted(ozet["model"].unique()))
+    ax.set_ylabel("Ortalama token / soru")
+    ax.set_title("Yönteme göre ortalama üretilen token")
+    ax.legend(title="Model", frameon=False, ncols=3, loc="upper left")
+    _eksen_sade(ax)
+    fig.tight_layout()
+    return fig
+
+
+def grafikler(df: pd.DataFrame, tablolar: dict[str, pd.DataFrame]) -> dict[str, Figure]:
+    """Tüm grafikleri {dosya_adı: Figure} olarak üretir; verisi olmayanlar atlanır."""
+    adaylar = {
+        "dogruluk_cubuk": dogruluk_grafigi(tablolar["ozet"]),
+        "kirilim_tur": kirilim_grafigi(df, "tur", ["sozel", "fonksiyon", "denklem"],
+                                       "Soru türüne göre doğruluk"),
+        "kirilim_yazim": kirilim_grafigi(df, "yazim", ["standart", "gayriresmi"],
+                                         "Yazım biçimine göre doğruluk"),
+        "guven_dogruluk": guven_grafigi(tablolar["guven_gruplari"]),
+        "kalibrasyon": kalibrasyon_grafigi(df),
+        "sure_dogruluk": sure_dogruluk_grafigi(tablolar["ozet"]),
+        "sure_dagilimi": sure_dagilimi_grafigi(df),
+        "token": token_grafigi(tablolar["ozet"]),
+    }
+    return {ad: fig for ad, fig in adaylar.items() if fig is not None}
 
 
 # ---------- Ana akış ----------
 
-def analiz_et(sonuclar: Path, cikti: Path | None = None) -> dict[str, pd.DataFrame]:
-    sonuclar = Path(sonuclar)
-    cikti = Path(cikti) if cikti else sonuclar / "analiz"
-    cikti.mkdir(parents=True, exist_ok=True)
-    df = yukle(sonuclar)
-    tablolar = {
+def tablolari_hesapla(df: pd.DataFrame) -> dict[str, pd.DataFrame]:
+    return {
         "ozet": ozet_tablosu(df),
         "kirilim_tur": kirilim(df, "tur"),
         "kirilim_yazim": kirilim(df, "yazim"),
         "guven_gruplari": guven_gruplari(df),
         "ece": ece_tablosu(df),
     }
+
+
+def analiz_et(sonuclar: Path, cikti: Path | None = None) -> dict[str, pd.DataFrame]:
+    sonuclar = Path(sonuclar)
+    cikti = Path(cikti) if cikti else sonuclar / "analiz"
+    cikti.mkdir(parents=True, exist_ok=True)
+    df = yukle(sonuclar)
+    tablolar = tablolari_hesapla(df)
     for ad, tablo in tablolar.items():
         tablo.to_csv(cikti / f"{ad}.csv", index=False, encoding="utf-8-sig")  # Excel Türkçe karakter
     hatalar(df).to_csv(sonuclar / "hatalar.csv", index=False, encoding="utf-8-sig")
-    dogruluk_grafigi(tablolar["ozet"], cikti / "dogruluk_cubuk.png")
-    sure_dogruluk_grafigi(tablolar["ozet"], cikti / "sure_dogruluk.png")
-    guven_grafigi(tablolar["guven_gruplari"], cikti / "guven_dogruluk.png")
+    for ad, fig in grafikler(df, tablolar).items():
+        fig.savefig(cikti / f"{ad}.png", dpi=150)
+        plt.close(fig)
     return tablolar
 
 

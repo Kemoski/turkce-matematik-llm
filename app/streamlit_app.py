@@ -230,17 +230,44 @@ with sekme_sonuc:
 
     st.subheader(f"Deney kayıtları ({ayarlar.SONUC_KLASORU.name}/)")
     try:
-        from eval.analiz import guven_gruplari, ozet_tablosu, yukle
-        kayitlar = yukle(ayarlar.SONUC_KLASORU)
-        ozet = ozet_tablosu(kayitlar)
+        import matplotlib.pyplot as plt
+
+        from eval import analiz
+        kayitlar = analiz.yukle(ayarlar.SONUC_KLASORU)
+        tablolar = analiz.tablolari_hesapla(kayitlar)
+        ozet = tablolar["ozet"]
+        st.caption(f"{len(kayitlar)} kayıt · {kayitlar['model'].nunique()} model · "
+                   f"{kayitlar['yontem'].nunique()} yöntem (deney sürerken sayfayı yenileyince güncellenir)")
         st.dataframe(ozet, use_container_width=True)
         st.download_button("CSV indir (deney özeti)", ozet.to_csv(index=False).encode("utf-8-sig"),
                            "deney_ozeti.csv", "text/csv")
-        gg = guven_gruplari(kayitlar)
+
+        st.markdown("**Grafikler**")
+        GRAFIK_SECENEKLERI = {
+            "Doğruluk: yöntem × model": lambda: analiz.dogruluk_grafigi(ozet),
+            "Doğruluk: soru türüne göre": lambda: analiz.kirilim_grafigi(
+                kayitlar, "tur", ["sozel", "fonksiyon", "denklem"], "Soru türüne göre doğruluk"),
+            "Doğruluk: yazım biçimine göre": lambda: analiz.kirilim_grafigi(
+                kayitlar, "yazim", ["standart", "gayriresmi"], "Yazım biçimine göre doğruluk"),
+            "Güven etiketine göre doğruluk": lambda: analiz.guven_grafigi(tablolar["guven_gruplari"]),
+            "Kalibrasyon diyagramı": lambda: analiz.kalibrasyon_grafigi(kayitlar),
+            "Süre – doğruluk dengesi": lambda: analiz.sure_dogruluk_grafigi(ozet),
+            "Süre dağılımı": lambda: analiz.sure_dagilimi_grafigi(kayitlar),
+            "Ortalama token": lambda: analiz.token_grafigi(ozet),
+        }
+        secilen = st.selectbox("Grafik", list(GRAFIK_SECENEKLERI), key="grafik_secimi")
+        fig = GRAFIK_SECENEKLERI[secilen]()
+        if fig is None:
+            st.info("Bu grafik için henüz veri yok (güven grafikleri cot_sc veya pal_dogrulama sonuçları gerektirir).")
+        else:
+            st.pyplot(fig, use_container_width=True)
+            plt.close(fig)
+
+        gg = tablolar["guven_gruplari"]
         if not gg.empty:
             st.markdown("**Güven etiketine göre doğruluk** — doğrulama işe yarıyorsa yüksek > orta > düşük")
             st.dataframe(gg, use_container_width=True)
-        st.caption("Grafikler ve ayrıntılı tablolar için: `python -m eval.analiz`")
+        st.caption("Tüm grafikleri PNG olarak kaydetmek için: `python -m eval.analiz`")
     except FileNotFoundError:
         st.caption("Henüz deney kaydı yok. `python -m eval.calistir --model ... --yontem ...` ile başlatın.")
 
