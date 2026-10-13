@@ -90,6 +90,24 @@ def test_supheli_etiketler():
     assert (t.iloc[0]["ortak_cevap"], t.iloc[0]["oy"], t.iloc[0]["pay"], t.iloc[0]["etiketi_bulan"]) == (9, 3, 0.6, 1)
 
 
+def test_tuzaklar_dogruluga_karismaz_ve_ayri_raporlanir(tmp_path):
+    satirlar = []
+    for i in range(4):  # 4 tuzak: 3'ü yakalandı
+        satirlar.append({"id": f"t{i}", "model": "m", "yontem": "cot", "tur": "tuzak",
+                         "alt_tur": "eksik_bilgi" if i < 2 else "celiski", "dogru_mu": i < 3,
+                         "tanimsiz": i < 3, "sure_sn": 1, "token": 1})
+    for i in range(10):  # 10 normal: 8 doğru, 1 yanlış alarm
+        satirlar.append({"id": f"n{i}", "model": "m", "yontem": "cot", "tur": "sozel", "dogru_mu": i < 8,
+                         "tanimsiz": i == 9, "sure_sn": 1, "token": 1})
+    (tmp_path / "x.jsonl").write_text("\n".join(json.dumps(s) for s in satirlar) + "\n", encoding="utf-8")
+    tablolar = analiz.analiz_et(tmp_path)
+    assert tablolar["ozet"].iloc[0]["n"] == 10 and tablolar["ozet"].iloc[0]["dogruluk"] == 80.0
+    t = tablolar["tanimsiz_tespiti"].iloc[0]
+    assert (t["tuzak_n"], t["yakalanan"], t["yakalama_orani"]) == (4, 3, 75.0)
+    assert (t["normal_n"], t["yanlis_alarm"], t["yanlis_alarm_orani"]) == (10, 1, 10.0)
+    assert (t["yakalanan_eksik_bilgi"], t["yakalanan_celiski"]) == ("2/2", "1/2")
+
+
 def test_pilot_sonuclarinda_zorluk_ciktilari_yok(tmp_path):
     (tmp_path / "x.jsonl").write_text(json.dumps(
         {"id": "a", "model": "m", "yontem": "cot", "dogru_mu": True, "sure_sn": 1, "token": 1}) + "\n",

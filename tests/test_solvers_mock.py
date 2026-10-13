@@ -86,10 +86,11 @@ def test_pal_dogrulama_uzlasma_yok_yerine_koymayi_gecen_secilir(sahte_ollama):
     assert sonuc["guven"] == "dusuk"
 
 
-def test_pal_dogrulama_serbest_soruda_pal_tercih_edilir(sahte_ollama):
+def test_pal_dogrulama_anlasmazlikta_cot_tercih_edilir(sahte_ollama):
+    # Pilot deneyde anlaşmazlıklarda CoT çok daha sık haklıydı → serbest soruda CoT cevabı seçilir
     sahte_ollama.yanitla(yontem_gore("\\boxed{33}", "```python\ncevap = 30\n```"))
     sonuc = YONTEMLER["pal_dogrulama"]("qwen3.5:4b", SORU, None)
-    assert sonuc["tahmin"] == 30 and sonuc["yerine_koyma"] is None and sonuc["guven"] == "dusuk"
+    assert sonuc["tahmin"] == 33 and sonuc["yerine_koyma"] is None and sonuc["guven"] == "dusuk"
 
 
 def test_pal_dogrulama_pal_hatasinda_cot_orta_guven(sahte_ollama):

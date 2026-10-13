@@ -23,6 +23,8 @@ Sonuçlarda zorluk alanı varsa (v2 seti) ek olarak:
   mcnemar.csv         model çiftleri arası anlamlılık testi (yöntem ve zorluk bazında)
   soru_matrisi.csv    her soru × her model/yöntem: doğru (1/0), cevap, süre (Excel'de açılır)
   zorluk_egrisi.png, kirilim_alt_tur.png, soru_haritasi.png
+Sonuçlarda tuzak (çözülemez) sorular varsa doğruluk tablolarına katılmaz; ayrıca:
+  tanimsiz_tespiti.csv  tuzak yakalama oranı (türe göre) ve normal sorularda yanlış alarm oranı
   ../hatalar.csv      yanlış cevaplanan sorular (hata analizi için)
 """
 import argparse
@@ -89,9 +91,10 @@ def yukle(klasor: Path) -> pd.DataFrame:
         raise FileNotFoundError(f"{klasor} içinde sonuç kaydı (*.jsonl) yok")
     df = pd.DataFrame(satirlar)
     for alan in ("guven", "guven_skoru", "kod_hatasi", "kod", "tur", "yazim", "token", "sure_sn",
-                 "alt_tur", "derece", "zorluk", "tahmin", "dogru_cevap"):
+                 "alt_tur", "derece", "zorluk", "tahmin", "dogru_cevap", "tanimsiz"):
         if alan not in df:
             df[alan] = None
+    df["tanimsiz"] = df["tanimsiz"].fillna(False).astype(bool)  # eski (v1) kayıtlarda alan yok
     df["dogru_mu"] = df["dogru_mu"].fillna(False).astype(bool)
     return df.drop_duplicates(["id", "model", "yontem"], keep="last").reset_index(drop=True)
 
@@ -541,7 +544,35 @@ def grafikler(df: pd.DataFrame, tablolar: dict[str, pd.DataFrame]) -> dict[str, 
 
 # ---------- Ana akış ----------
 
+def normal_sorular(df: pd.DataFrame) -> pd.DataFrame:
+    """Tuzak (çözülemez) sorular doğruluk tablolarına karışmaz; ayrı raporlanır."""
+    return df[df["tur"] != "tuzak"]
+
+
+def tanimsiz_tespiti(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Çözülemez soruları tanıma başarısı: tuzak sorulardan kaçı "tanımsız" diye yakalandı ve normal
+    sorulardan kaçına yanlışlıkla "tanımsız" dendi (yanlış alarm). İkisi birlikte okunmalıdır:
+    her soruya "tanımsız" diyen bir sistem tüm tuzakları yakalar ama işe yaramaz.
+    """
+    satirlar = []
+    for (model, yontem), g in df.groupby(["model", "yontem"]):
+        tuzak = g[g["tur"] == "tuzak"]
+        normal = g[g["tur"] != "tuzak"]
+        satir = {"model": model, "yontem": yontem,
+                 "tuzak_n": len(tuzak), "yakalanan": int(tuzak["tanimsiz"].sum()),
+                 "yakalama_orani": round(tuzak["tanimsiz"].mean() * 100, 1) if len(tuzak) else None,
+                 "normal_n": len(normal), "yanlis_alarm": int(normal["tanimsiz"].sum()),
+                 "yanlis_alarm_orani": round(normal["tanimsiz"].mean() * 100, 1) if len(normal) else None}
+        for tur, gt in tuzak.groupby("alt_tur"):
+            satir[f"yakalanan_{tur}"] = f"{int(gt['tanimsiz'].sum())}/{len(gt)}"
+        satirlar.append(satir)
+    return _sirala(pd.DataFrame(satirlar)).reset_index(drop=True)
+
+
 def tablolari_hesapla(df: pd.DataFrame) -> dict[str, pd.DataFrame]:
+    tum = df
+    df = normal_sorular(df)
     tablolar = {
         "ozet": ozet_tablosu(df),
         "kirilim_tur": kirilim(df, "tur"),
@@ -558,6 +589,8 @@ def tablolari_hesapla(df: pd.DataFrame) -> dict[str, pd.DataFrame]:
             "mcnemar": mcnemar_tablosu(df),
             "soru_matrisi": soru_matrisi(df),
         })
+    if (tum["tur"] == "tuzak").any():
+        tablolar["tanimsiz_tespiti"] = tanimsiz_tespiti(tum)
     return tablolar
 
 
@@ -569,8 +602,8 @@ def analiz_et(sonuclar: Path, cikti: Path | None = None) -> dict[str, pd.DataFra
     tablolar = tablolari_hesapla(df)
     for ad, tablo in tablolar.items():
         tablo.to_csv(cikti / f"{ad}.csv", index=False, encoding="utf-8-sig")  # Excel Türkçe karakter
-    hatalar(df).to_csv(sonuclar / "hatalar.csv", index=False, encoding="utf-8-sig")
-    for ad, fig in grafikler(df, tablolar).items():
+    hatalar(normal_sorular(df)).to_csv(sonuclar / "hatalar.csv", index=False, encoding="utf-8-sig")
+    for ad, fig in grafikler(normal_sorular(df), tablolar).items():
         fig.savefig(cikti / f"{ad}.png", dpi=150, bbox_inches="tight")
         plt.close(fig)
     return tablolar
@@ -584,7 +617,8 @@ def main(argv: list[str] | None = None) -> None:
     tablolar = analiz_et(args.sonuclar, args.cikti)
     with pd.option_context("display.width", 200, "display.max_columns", 20):
         for ad in ("ozet", "kirilim_tur", "kirilim_yazim", "guven_gruplari", "ece",
-                   "kirilim_zorluk", "kirilim_alt_tur", "mcnemar", "supheli_etiketler"):
+                   "kirilim_zorluk", "kirilim_alt_tur", "mcnemar", "supheli_etiketler",
+                   "tanimsiz_tespiti"):
             if ad not in tablolar:
                 continue
             print(f"\n=== {ad} ===")

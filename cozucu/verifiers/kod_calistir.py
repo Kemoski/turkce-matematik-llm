@@ -62,11 +62,24 @@ def sayi(v):
     except Exception:
         return None
 
+# Açıklama için ara değerler: koddaki sayısal değişkenler, atanma sırasıyla (en fazla 25)
+ara = []
+for ad, v in alan.items():
+    if ad.startswith("_") or ad == "cevap" or isinstance(v, (list, tuple, set, dict, str)):
+        continue
+    s = sayi(v)
+    if s is not None:
+        ara.append([ad, str(v)[:60]])
+ara = ara[:25]
+
 c = alan["cevap"]
+if isinstance(c, str) and c.strip().upper().replace("İ", "I") == "TANIMSIZ":
+    print("%(isaret)s" + json.dumps({"tanimsiz": True, "ara": ara}))
+    sys.exit(0)
 if isinstance(c, dict):
     c = list(c.values())
 degerler = [sayi(v) for v in c] if isinstance(c, (list, tuple, set)) else [sayi(c)]
-print("%(isaret)s" + json.dumps({"degerler": degerler, "repr": repr(c)[:300]}))
+print("%(isaret)s" + json.dumps({"degerler": degerler, "repr": repr(c)[:300], "ara": ara}))
 ''' % {"isaret": SONUC_ISARETI}
 
 
@@ -110,10 +123,13 @@ def ast_denetle(kod: str) -> str | None:
 
 def calistir(kod: str | None, zaman_asimi: float = KOD_ZAMAN_ASIMI) -> dict:
     """
-    Dönüş: {"cevap": float|None, "hata": str|None, "tum_cevaplar": list, "cikti": str}
-    Birden çok değer (ör. kök listesi) varsa cevap ilk gerçek değerdir. Hiçbir durumda çökmez.
+    Dönüş: {"cevap": float|None, "hata": str|None, "tum_cevaplar": list, "cikti": str,
+            "tanimsiz": bool, "ara_degerler": [[ad, değer], ...]}
+    Birden çok değer (ör. kök listesi) varsa cevap ilk gerçek değerdir. Kod cevap = "TANIMSIZ"
+    atadıysa tanimsiz=True döner (hata değildir). Hiçbir durumda çökmez.
     """
-    sonuc = {"cevap": None, "hata": None, "tum_cevaplar": [], "cikti": ""}
+    sonuc = {"cevap": None, "hata": None, "tum_cevaplar": [], "cikti": "", "tanimsiz": False,
+             "ara_degerler": []}
     if not kod:
         sonuc["hata"] = "Model çıktısında Python kodu bulunamadı"
         return sonuc
@@ -145,6 +161,10 @@ def calistir(kod: str | None, zaman_asimi: float = KOD_ZAMAN_ASIMI) -> dict:
     veri = json.loads(isaretli[-1][len(SONUC_ISARETI):])
     if "hata" in veri:
         sonuc["hata"] = veri["hata"]
+        return sonuc
+    sonuc["ara_degerler"] = veri.get("ara", [])
+    if veri.get("tanimsiz"):
+        sonuc["tanimsiz"] = True
         return sonuc
     sonuc["tum_cevaplar"] = veri["degerler"]
     gercekler = [d for d in veri["degerler"] if d is not None]

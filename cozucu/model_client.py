@@ -7,7 +7,7 @@ import time
 import requests
 
 from cozucu import ayarlar
-from cozucu.ayarlar import DUSUNME, ISTEK_ZAMAN_ASIMI, OLLAMA_URL
+from cozucu.ayarlar import ISTEK_ZAMAN_ASIMI, OLLAMA_URL
 
 GOMME_ISARETLERI = ("embed", "bge", "minilm")  # sohbet edemeyen gömme (embedding) modelleri
 
@@ -24,12 +24,13 @@ def modelleri_listele(url: str = OLLAMA_URL) -> list[str]:
 
 
 def uret(model: str, prompt: str, sicaklik: float | None = None, tohum: int | None = None,
-         dusunme: bool = DUSUNME, zaman_asimi: float = ISTEK_ZAMAN_ASIMI,
+         dusunme: bool | None = None, zaman_asimi: float = ISTEK_ZAMAN_ASIMI,
          url: str = OLLAMA_URL) -> dict:
     """
     Tek bir model çağrısı (/api/chat, akışsız).
-    sicaklik verilmezse çağrı anındaki ayarlar.SICAKLIK kullanılır (arayüz bunu değiştirebilir).
-    Dönüş: {"metin": str, "token": int, "sure_sn": float, "hata": str | None}
+    sicaklik / dusunme verilmezse çağrı anındaki ayarlar.SICAKLIK / ayarlar.DUSUNME kullanılır
+    (arayüz sıcaklığı, deney betiği --dusunme ile düşünme modunu değiştirebilir).
+    Dönüş: {"metin", "token" (üretilen), "girdi_token" (prompt), "sure_sn", "hata"}
     """
     secenekler = {"temperature": ayarlar.SICAKLIK if sicaklik is None else sicaklik}
     if tohum is not None:
@@ -38,7 +39,7 @@ def uret(model: str, prompt: str, sicaklik: float | None = None, tohum: int | No
         "model": model,
         "messages": [{"role": "user", "content": prompt}],
         "stream": False,
-        "think": dusunme,
+        "think": ayarlar.DUSUNME if dusunme is None else dusunme,
         "options": secenekler,
     }
     baslangic = time.perf_counter()
@@ -53,6 +54,7 @@ def uret(model: str, prompt: str, sicaklik: float | None = None, tohum: int | No
         return {
             "metin": veri.get("message", {}).get("content", ""),
             "token": int(veri.get("eval_count") or 0),
+            "girdi_token": int(veri.get("prompt_eval_count") or 0),
             "sure_sn": round(time.perf_counter() - baslangic, 2),
             "hata": None,
         }
@@ -64,7 +66,8 @@ def uret(model: str, prompt: str, sicaklik: float | None = None, tohum: int | No
         hata = f"Ollama HTTP hatası: {e.response.status_code} {e.response.text[:200]}"
     except (requests.RequestException, ValueError) as e:
         hata = f"Ollama isteği başarısız: {e}"
-    return {"metin": "", "token": 0, "sure_sn": round(time.perf_counter() - baslangic, 2), "hata": hata}
+    return {"metin": "", "token": 0, "girdi_token": 0,
+            "sure_sn": round(time.perf_counter() - baslangic, 2), "hata": hata}
 
 
 def uret_n(model: str, prompt: str, n: int, sicaklik: float, tohum: int | None = None) -> list[dict]:

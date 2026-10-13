@@ -3,7 +3,7 @@
 Oy oranı (en çok oy / m) bir güven göstergesidir.
 """
 from cozucu.ayarlar import COT_SC_M, COT_SC_SICAKLIK, TOHUM
-from cozucu.cevap import cevabi_ayikla, esit_mi
+from cozucu.cevap import cevabi_ayikla, esit_mi, tanimsiz_mi
 from cozucu.model_client import uret_n
 from cozucu.solvers.promptlar import COT, doldur
 from cozucu.verifiers.guven import oy_guveni
@@ -34,18 +34,29 @@ def coz(model: str, soru: str, ornek: dict | None = None) -> dict:
     yanitlar = uret_n(model, doldur(COT, soru), n=COT_SC_M, sicaklik=COT_SC_SICAKLIK, tohum=TOHUM)
     cevaplar = [cevabi_ayikla(y["metin"]) for y in yanitlar]
     tahmin, dagilim = cogunluk(cevaplar)
-    oy_orani = max((oy for _, oy in dagilim), default=0) / COT_SC_M
+    en_cok_oy = max((oy for _, oy in dagilim), default=0)
+    # "TANIMSIZ" diyen örnekler de bir oy grubudur; sayısal gruplardan çoksa sonuç tanımsızdır
+    tanimsiz_oy = sum(tanimsiz_mi(y["metin"]) for y in yanitlar)
+    tanimsiz = tanimsiz_oy > en_cok_oy
+    if tanimsiz:
+        tahmin, en_cok_oy = None, tanimsiz_oy
+    oy_orani = en_cok_oy / COT_SC_M
     guven, guven_skoru = oy_guveni(oy_orani)
+    oy_dagilimi = {f"{d:g}": oy for d, oy in dagilim}
+    if tanimsiz_oy:
+        oy_dagilimi["TANIMSIZ"] = tanimsiz_oy
     hatalar = [y["hata"] for y in yanitlar if y["hata"]]
     return {
         "tahmin": tahmin,
+        "tanimsiz": tanimsiz,
         "ham_cikti": "\n\n".join(f"--- Örnek {i} (cevap: {c}) ---\n{y['metin']}"
                                  for i, (y, c) in enumerate(zip(yanitlar, cevaplar), start=1)),
         "sure_sn": round(sum(y["sure_sn"] for y in yanitlar), 2),
         "token": sum(y["token"] for y in yanitlar),
+        "girdi_token": sum(y["girdi_token"] for y in yanitlar),
         "hata": hatalar[0] if len(hatalar) == len(yanitlar) else None,
         "ornek_cevaplar": cevaplar,
-        "oy_dagilimi": {f"{d:g}": oy for d, oy in dagilim},
+        "oy_dagilimi": oy_dagilimi,
         "oy_orani": round(oy_orani, 3),
         "guven": guven,
         "guven_skoru": guven_skoru,

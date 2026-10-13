@@ -306,6 +306,10 @@ with sekme_sonuc:
                     st.caption("p < 0,05 ise iki modelin bu sorulardaki doğruluk farkı tesadüfle açıklanamaz.")
                     st.dataframe(mc, use_container_width=True, hide_index=True)
 
+        if "tanimsiz_tespiti" in tablolar:
+            st.markdown("**Çözülemez soruları tanıma** — tuzak sorularda yakalama ve normal sorularda yanlış alarm")
+            st.dataframe(tablolar["tanimsiz_tespiti"], use_container_width=True, hide_index=True)
+
         sup = tablolar["supheli_etiketler"]
         if not sup.empty:
             with st.expander(f"Veri kalitesi: etiketi şüpheli {len(sup)} soru"):

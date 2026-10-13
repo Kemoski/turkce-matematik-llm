@@ -20,6 +20,12 @@ SICAKLIK = 0.0
 COT_SC_M = 3
 COT_SC_SICAKLIK = 0.7
 KOD_ZAMAN_ASIMI = 10  # sn, PAL kodu
+PAL_DUZELTME = True  # PAL kodu hata verirse hata mesajıyla bir kez düzelttir (dış geri bildirim)
+# PAL hata verip yalnızca CoT cevabı kaldığında güven skoru. Pilot deneyde CoT tek başına
+# %88–89 doğruydu; eski formül bu durumda 0 veriyordu ve güveni olduğundan düşük gösteriyordu.
+COT_TABAN_GUVEN = 0.85
+# Kural tabanlı ön kontrol: soruda tanımlanmamış bir fonksiyon soruluyorsa model çağrılmadan bildirilir
+ON_KONTROL = True
 
 # --- Karşılaştırma ve tekrarlanabilirlik ---
 GORELI_TOLERANS = 1e-4

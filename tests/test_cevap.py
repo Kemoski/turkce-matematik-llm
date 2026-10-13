@@ -42,6 +42,21 @@ def test_cevabi_ayikla(metin, beklenen):
     assert cevabi_ayikla(metin) == beklenen
 
 
+@pytest.mark.parametrize("metin, tanimsiz", [
+    ("y(x) hiç verilmemiş. \\boxed{TANIMSIZ}", True),
+    ("\\boxed{\\text{Tanımsız}}", True),
+    ("Gerçek çözüm yok. Cevap: tanımsız", True),
+    ("Önce tanımsız sandım ama 4 çıktı. \\boxed{4}", False),  # açıklamadaki kelime sayılmaz
+    ("\\boxed{12}", False),
+    ("", False),
+])
+def test_tanimsiz_mi(metin, tanimsiz):
+    from cozucu.cevap import tanimsiz_mi
+    assert tanimsiz_mi(metin) is tanimsiz
+    if tanimsiz:
+        assert cevabi_ayikla("x = 4 için f(4) = 33 olurdu ama " + metin) is None
+
+
 def test_boxed_ic_ice_parantez():
     assert boxed_icerikleri("\\boxed{\\frac{1}{2}}") == ["\\frac{1}{2}"]
 

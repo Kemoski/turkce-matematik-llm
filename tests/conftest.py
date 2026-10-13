@@ -58,7 +58,15 @@ class SahteOllama:
         prompt = json["messages"][-1]["content"]
         metin = self._uretici(prompt, json)
         return SahteYanit({"message": {"role": "assistant", "content": metin},
-                           "eval_count": len(metin.split())})
+                           "eval_count": len(metin.split()), "prompt_eval_count": len(prompt.split())})
+
+
+@pytest.fixture(autouse=True)
+def ayarlari_koru(monkeypatch):
+    """Deney betiği ve arayüz bazı ayarları çalışma anında değiştirir; testler arası sızmasın."""
+    from cozucu import ayarlar
+    for ad in ("SICAKLIK", "DUSUNME", "ON_KONTROL", "PAL_DUZELTME", "COT_TABAN_GUVEN"):
+        monkeypatch.setattr(ayarlar, ad, getattr(ayarlar, ad))
 
 
 @pytest.fixture

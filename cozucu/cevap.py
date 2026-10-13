@@ -90,9 +90,27 @@ def boxed_icerikleri(metin: str) -> list[str]:
     return icerikler
 
 
-def cevabi_ayikla(metin: str) -> float | None:
-    """Model çıktısından nihai sayısal cevabı ayıklar."""
+TANIMSIZ_DESENI = re.compile(r"tan[ıi]ms[ıi]z|undefined|çözüm(süz| yok)", re.IGNORECASE)
+
+
+def tanimsiz_mi(metin: str) -> bool:
+    """
+    Model soruyu çözülemez/tanımsız buldu mu? Yalnızca nihai cevap yerine bakılır
+    (son \\boxed{} içeriği ya da son "Cevap:" satırı); açıklama içinde geçen kelime sayılmaz.
+    """
     metin = dusunceyi_sil(metin)
+    kutular = boxed_icerikleri(metin)
+    if kutular:
+        return bool(TANIMSIZ_DESENI.search(kutular[-1]))
+    satirlar = CEVAP_DESENI.findall(metin)
+    return bool(satirlar) and bool(TANIMSIZ_DESENI.search(satirlar[-1]))
+
+
+def cevabi_ayikla(metin: str) -> float | None:
+    """Model çıktısından nihai sayısal cevabı ayıklar. Nihai cevap TANIMSIZ ise None."""
+    metin = dusunceyi_sil(metin)
+    if tanimsiz_mi(metin):
+        return None  # açıklamadaki sayılar cevap sanılmasın
     for icerik in reversed(boxed_icerikleri(metin)):
         deger = _icerikten_sayi(icerik)
         if deger is not None:

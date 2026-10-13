@@ -114,6 +114,15 @@ def test_adim_puani_ve_ozellikler():
     assert sozel_ozellikleri("1.000 lira") == []
 
 
+@pytest.mark.parametrize("metin, beklenen", [
+    ("Ali'nin 2,5 kg elması var. İnci 1.000 TL öder?", "alinin 2,5 kg elmasi var inci 1.000 tl oder"),
+    ("IŞIK, ÇİÇEK (güzel): 4.20 dolar!", "isik cicek guzel 4.20 dolar"),
+])
+def test_gayriresmi_sozel(metin, beklenen):
+    from data.test_v2_olustur import gayriresmi_sozel
+    assert gayriresmi_sozel(metin) == beklenen
+
+
 @pytest.mark.skipif(not GSM8K_TR_V02.exists(), reason="gsm8k_tr_v02 indirilmemiş")
 def test_tam_v2_seti():
     from data.test_v2_olustur import test_v2
@@ -122,6 +131,11 @@ def test_tam_v2_seti():
     sozel = [q for q in sorular if q["tur"] == "sozel"]
     assert Counter(q["zorluk"] for q in sozel) == {z: 30 for z in range(1, 6)}
     assert all(q["adim"] > 0 and adim_puani(q["adim"]) == q["zorluk"] for q in sozel)
+    assert Counter((q["zorluk"], q["yazim"]) for q in sozel) == {
+        (z, y): 15 for z in range(1, 6) for y in ("standart", "gayriresmi")}
+    for q in sozel:
+        if q["yazim"] == "gayriresmi":
+            assert not re.search(r"[çğıöşüÇĞİÖŞÜA-Z?']", q["soru"]), q["soru"]
     if PILOT_SET.exists():
         pilot = {q["soru"] for q in jsonl_oku(PILOT_SET)}
         assert not pilot & {q["soru"] for q in sozel}

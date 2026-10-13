@@ -1,4 +1,4 @@
-"""Deney betiği: sahte Ollama ile --n 5, kaldığı yerden devam ve hata dayanıklılığı."""
+﻿"""Deney betiği: sahte Ollama ile --n 5, kaldığı yerden devam ve hata dayanıklılığı."""
 import json
 
 import pytest
@@ -27,7 +27,7 @@ def test_n5_calisir_ve_dogru_kayit_uretir(sahte_ollama, tmp_path):
                "ham_cikti", "kod", "kod_hatasi", "cot_cevap", "pal_cevap", "uzlasma", "yerine_koyma",
                "guven", "guven_skoru", "sure_sn", "token", "zaman", "ayarlar"}
     assert zorunlu <= k[0].keys()
-    assert k[0]["tahmin"] == 33 and k[0]["ayarlar"]["prompt_surumu"] == "v1"
+    assert k[0]["tahmin"] == 33 and k[0]["ayarlar"]["prompt_surumu"] == "v2"
 
 
 def test_ikinci_calistirma_bir_sey_yazmaz(sahte_ollama, tmp_path):

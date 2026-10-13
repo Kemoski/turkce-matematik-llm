@@ -5,7 +5,21 @@ from cozucu.verifiers.kod_calistir import ast_denetle, calistir, kod_ayikla
 
 def test_gecerli_kod():
     sonuc = calistir("a = 16 - 3 - 4\ncevap = a * 2")
-    assert sonuc == {"cevap": 18.0, "hata": None, "tum_cevaplar": [18.0], "cikti": ""}
+    assert sonuc == {"cevap": 18.0, "hata": None, "tum_cevaplar": [18.0], "cikti": "",
+                     "tanimsiz": False, "ara_degerler": [["a", "9"]]}
+
+
+def test_ara_degerler_atanma_sirasiyla():
+    kod = ("import sympy\nx = sympy.Symbol('x')\nilk_yari = 4 + 2\nikinci = 2 / 4 + 8\n"
+           "liste = [1, 2]\ncevap = ilk_yari + ikinci")
+    ara = calistir(kod)["ara_degerler"]
+    assert ara == [["ilk_yari", "6"], ["ikinci", "8.5"]]  # modül, sembol ve liste atlanır
+
+
+@pytest.mark.parametrize("deger", ['"TANIMSIZ"', "'tanımsız'", '"Tanimsiz "'])
+def test_tanimsiz_cevap_hata_sayilmaz(deger):
+    sonuc = calistir(f"# y(x) verilmemiş\ncevap = {deger}")
+    assert sonuc["tanimsiz"] is True and sonuc["hata"] is None and sonuc["cevap"] is None
 
 
 def test_sympy_ve_fractions():

@@ -20,8 +20,9 @@ from pathlib import Path
 
 from tqdm import tqdm
 
-from cozucu.ayarlar import (COT_SC_M, COT_SC_SICAKLIK, DUSUNME, PILOT_MODELLERI, PILOT_SET,
-                            SICAKLIK, SONUC_KLASORU, TOHUM)
+from cozucu import ayarlar
+from cozucu.ayarlar import (COT_SC_M, COT_SC_SICAKLIK, PILOT_MODELLERI, PILOT_SET, SONUC_KLASORU,
+                            TOHUM)
 from cozucu.cevap import esit_mi
 from cozucu.model_client import modelleri_listele
 from cozucu.solvers import YONTEMLER
@@ -29,10 +30,13 @@ from cozucu.solvers.promptlar import PROMPT_SURUMU
 from cozucu.veri import jsonl_oku, ornekleri_yukle
 
 ARDISIK_GECICI_HATA_SINIRI = 3
-KAYIT_ALANLARI = ["kod", "kod_hatasi", "kod_ciktisi", "cot_cevap", "pal_cevap", "uzlasma",
-                  "yerine_koyma", "guven", "guven_skoru", "oy_dagilimi", "oy_orani", "ornek_cevaplar"]
+KAYIT_ALANLARI = ["tanimsiz", "on_kontrol", "kod", "kod_hatasi", "kod_ciktisi", "ara_degerler",
+                  "duzeltme", "ilk_kod_hatasi", "cot_cevap", "pal_cevap", "cot_tanimsiz", "pal_tanimsiz",
+                  "cot_model", "pal_model", "uzlasma", "yerine_koyma", "guven", "guven_skoru",
+                  "oy_dagilimi", "oy_orani", "ornek_cevaplar"]
+DUSUNME_ETIKETI = " +dusunme"  # düşünme modundaki kayıtlar ayrı bir "model" olarak tutulur
 # Sorunun tip/zorluk bilgileri (v2 setinde dolu, pilot sette çoğu boş) kayda aynen geçer
-ORNEK_ALANLARI = ["tur", "alt_tur", "derece", "adim", "zorluk", "ozellikler", "yazim", "kaynak"]
+ORNEK_ALANLARI = ["tur", "alt_tur", "derece", "adim", "zorluk", "ozellikler", "yazim", "kaynak", "beklenen"]
 # Geçici hatalar: bu kayıtlar tamamlanmış sayılmaz, devam edilince soru yeniden denenir
 GECICI_HATA_ISARETLERI = ("bağlanılamadı", "Zaman aşımı", "HTTP hatası: 429", "HTTP hatası: 5")
 
@@ -58,6 +62,13 @@ def tamamlananlar(klasor: Path) -> set[tuple[str, str, str]]:
     return sonuc
 
 
+def dogru_mu(ornek: dict, sonuc: dict) -> bool:
+    """Tuzak sorularda (beklenen = "tanimsiz") doğru cevap, sorunun çözülemez olduğunu söylemektir."""
+    if ornek.get("beklenen") == "tanimsiz":
+        return bool(sonuc.get("tanimsiz"))
+    return esit_mi(sonuc.get("tahmin"), ornek.get("dogru_cevap"))
+
+
 def kayit_olustur(ornek: dict, model: str, yontem: str, sonuc: dict) -> dict:
     tahmin = sonuc.get("tahmin")
     kayit = {
@@ -65,7 +76,7 @@ def kayit_olustur(ornek: dict, model: str, yontem: str, sonuc: dict) -> dict:
         **{alan: ornek.get(alan) for alan in ORNEK_ALANLARI},
         "soru": ornek["soru"], "dogru_cevap": ornek.get("dogru_cevap"),
         "tahmin": tahmin,
-        "dogru_mu": esit_mi(tahmin, ornek.get("dogru_cevap")),
+        "dogru_mu": dogru_mu(ornek, sonuc),
         "ham_cikti": sonuc.get("ham_cikti", ""),
         "hata": sonuc.get("hata"),
     }
@@ -73,9 +84,12 @@ def kayit_olustur(ornek: dict, model: str, yontem: str, sonuc: dict) -> dict:
     kayit.update({
         "sure_sn": sonuc.get("sure_sn"),
         "token": sonuc.get("token"),
+        "girdi_token": sonuc.get("girdi_token"),
         "zaman": datetime.now().isoformat(timespec="seconds"),
-        "ayarlar": {"sicaklik": SICAKLIK, "cot_sc_m": COT_SC_M, "cot_sc_sicaklik": COT_SC_SICAKLIK,
-                    "dusunme": DUSUNME, "prompt_surumu": PROMPT_SURUMU},
+        "ayarlar": {"sicaklik": ayarlar.SICAKLIK, "cot_sc_m": COT_SC_M, "cot_sc_sicaklik": COT_SC_SICAKLIK,
+                    "dusunme": ayarlar.DUSUNME, "on_kontrol": ayarlar.ON_KONTROL,
+                    "pal_duzeltme": ayarlar.PAL_DUZELTME, "cot_taban_guven": ayarlar.COT_TABAN_GUVEN,
+                    "prompt_surumu": PROMPT_SURUMU},
     })
     return kayit
 
@@ -118,29 +132,34 @@ def yontemleri_coz(secim: str) -> list[str]:
     return secilen
 
 
-def calistir(modeller: list[str], yontemler: list[str], ornekler: list[dict], cikti: Path) -> int:
-    """Matrisi çalıştırır; yazılan yeni kayıt sayısını döndürür."""
+def calistir(modeller: list[str], yontemler: list[str], ornekler: list[dict], cikti: Path,
+             etiket_eki: str = "") -> int:
+    """
+    Matrisi çalıştırır; yazılan yeni kayıt sayısını döndürür. etiket_eki kayıtlardaki model
+    adına eklenir (ör. düşünme modu); çağrı gerçek model adıyla yapılır.
+    """
     cikti = Path(cikti)
     cikti.mkdir(parents=True, exist_ok=True)
     yapilan = tamamlananlar(cikti)
     tarih = datetime.now().strftime("%Y-%m-%d")
     yazilan = 0
     for model in modeller:
+        etiket = model + etiket_eki
         for yontem in yontemler:
-            kalan = [o for o in ornekler if (str(o["id"]), model, yontem) not in yapilan]
+            kalan = [o for o in ornekler if (str(o["id"]), etiket, yontem) not in yapilan]
             if not kalan:
-                print(f"[atla] {model} / {yontem}: tümü zaten kayıtlı")
+                print(f"[atla] {etiket} / {yontem}: tümü zaten kayıtlı")
                 continue
-            yol = cikti / f"{tarih}_{guvenli_ad(model)}_{yontem}.jsonl"
+            yol = cikti / f"{tarih}_{guvenli_ad(etiket)}_{yontem}.jsonl"
             yarim_satiri_kapat(yol)
             ardisik_hata = 0
             with open(yol, "a", encoding="utf-8", newline="\n") as dosya:
-                for ornek in tqdm(kalan, desc=f"{model} / {yontem}", unit="soru"):
+                for ornek in tqdm(kalan, desc=f"{etiket} / {yontem}", unit="soru"):
                     try:
                         sonuc = YONTEMLER[yontem](model, ornek["soru"], ornek)
                     except Exception as e:  # beklenmeyen hata da deneyi durdurmaz
                         sonuc = {"tahmin": None, "hata": f"{type(e).__name__}: {e}"}
-                    kayit = kayit_olustur(ornek, model, yontem, sonuc)
+                    kayit = kayit_olustur(ornek, etiket, yontem, sonuc)
                     satir_yaz(dosya, kayit)
                     yazilan += 1
                     ardisik_hata = ardisik_hata + 1 if gecici_hata_mi(kayit) else 0
@@ -161,7 +180,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--karistir", action="store_true",
                     help="soruları sabit tohumla karıştır (--n ile her zorluktan soru içeren deneme için)")
     ap.add_argument("--cikti", type=Path, default=SONUC_KLASORU, help="sonuç klasörü")
+    ap.add_argument("--dusunme", action="store_true",
+                    help="modelin düşünme (thinking) modunu aç; kayıtlarda model adı ' +dusunme' ekiyle tutulur")
+    ap.add_argument("--on-kontrol-kapali", action="store_true",
+                    help="kural tabanlı ön kontrolü kapat (modelin kendi başarısını ölçmek için)")
     args = ap.parse_args(argv)
+    ayarlar.DUSUNME = args.dusunme
+    ayarlar.ON_KONTROL = not args.on_kontrol_kapali
 
     ornekler = ornekleri_yukle(args.veri)
     if args.karistir:
@@ -172,7 +197,8 @@ def main(argv: list[str] | None = None) -> int:
     if not modeller:
         sys.exit("Çalıştırılacak model yok (pilot modelleri kurulu değil mi? 'ollama list').")
     print(f"{len(modeller)} model × {len(yontemler)} yöntem × {len(ornekler)} soru")
-    yazilan = calistir(modeller, yontemler, ornekler, args.cikti)
+    yazilan = calistir(modeller, yontemler, ornekler, args.cikti,
+                       etiket_eki=DUSUNME_ETIKETI if args.dusunme else "")
     print(f"{yazilan} yeni kayıt yazıldı → {args.cikti}")
     return yazilan
 
