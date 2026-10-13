@@ -6,10 +6,12 @@ Deney betiği: model × yöntem × soru matrisini çalıştırır, her soruyu JS
     python -m eval.calistir --model hepsi --yontem hepsi               # tam matris (gece)
 
 Kaldığı yerden devam eder: results/ altındaki tüm kayıtlarda aynı (id, model, yontem)
-varsa soru atlanır. Bağlantı hatasıyla biten kayıtlar tamamlanmış sayılmaz, tekrar denenir.
+varsa soru atlanır. Geçici hatayla (bağlantı, zaman aşımı, 429/5xx) biten kayıtlar tamamlanmış
+sayılmaz, tekrar denenir. v2 seti için ayrı klasör önerilir: --veri data/test_v2.jsonl --cikti results/v2
 """
 import argparse
 import json
+import random
 import os
 import re
 import sys
@@ -19,16 +21,20 @@ from pathlib import Path
 from tqdm import tqdm
 
 from cozucu.ayarlar import (COT_SC_M, COT_SC_SICAKLIK, DUSUNME, PILOT_MODELLERI, PILOT_SET,
-                            SICAKLIK, SONUC_KLASORU)
+                            SICAKLIK, SONUC_KLASORU, TOHUM)
 from cozucu.cevap import esit_mi
 from cozucu.model_client import modelleri_listele
 from cozucu.solvers import YONTEMLER
 from cozucu.solvers.promptlar import PROMPT_SURUMU
 from cozucu.veri import jsonl_oku, ornekleri_yukle
 
-ARDISIK_BAGLANTI_HATASI_SINIRI = 3
+ARDISIK_GECICI_HATA_SINIRI = 3
 KAYIT_ALANLARI = ["kod", "kod_hatasi", "kod_ciktisi", "cot_cevap", "pal_cevap", "uzlasma",
                   "yerine_koyma", "guven", "guven_skoru", "oy_dagilimi", "oy_orani", "ornek_cevaplar"]
+# Sorunun tip/zorluk bilgileri (v2 setinde dolu, pilot sette çoğu boş) kayda aynen geçer
+ORNEK_ALANLARI = ["tur", "alt_tur", "derece", "adim", "zorluk", "ozellikler", "yazim", "kaynak"]
+# Geçici hatalar: bu kayıtlar tamamlanmış sayılmaz, devam edilince soru yeniden denenir
+GECICI_HATA_ISARETLERI = ("bağlanılamadı", "Zaman aşımı", "HTTP hatası: 429", "HTTP hatası: 5")
 
 
 def guvenli_ad(ad: str) -> str:
@@ -36,9 +42,10 @@ def guvenli_ad(ad: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]", "_", ad)
 
 
-def baglanti_hatasi_mi(kayit: dict) -> bool:
+def gecici_hata_mi(kayit: dict) -> bool:
+    """Ollama kapalı, zaman aşımı, istek limiti (429) veya sunucu hatası (5xx)."""
     hata = kayit.get("hata") or ""
-    return "bağlanılamadı" in hata
+    return any(i in hata for i in GECICI_HATA_ISARETLERI)
 
 
 def tamamlananlar(klasor: Path) -> set[tuple[str, str, str]]:
@@ -46,7 +53,7 @@ def tamamlananlar(klasor: Path) -> set[tuple[str, str, str]]:
     sonuc = set()
     for dosya in Path(klasor).glob("*.jsonl"):
         for k in jsonl_oku(dosya):
-            if not baglanti_hatasi_mi(k):
+            if not gecici_hata_mi(k):
                 sonuc.add((str(k.get("id")), k.get("model"), k.get("yontem")))
     return sonuc
 
@@ -55,7 +62,7 @@ def kayit_olustur(ornek: dict, model: str, yontem: str, sonuc: dict) -> dict:
     tahmin = sonuc.get("tahmin")
     kayit = {
         "id": ornek["id"], "model": model, "yontem": yontem,
-        "tur": ornek.get("tur"), "yazim": ornek.get("yazim"), "kaynak": ornek.get("kaynak"),
+        **{alan: ornek.get(alan) for alan in ORNEK_ALANLARI},
         "soru": ornek["soru"], "dogru_cevap": ornek.get("dogru_cevap"),
         "tahmin": tahmin,
         "dogru_mu": esit_mi(tahmin, ornek.get("dogru_cevap")),
@@ -136,10 +143,11 @@ def calistir(modeller: list[str], yontemler: list[str], ornekler: list[dict], ci
                     kayit = kayit_olustur(ornek, model, yontem, sonuc)
                     satir_yaz(dosya, kayit)
                     yazilan += 1
-                    ardisik_hata = ardisik_hata + 1 if baglanti_hatasi_mi(kayit) else 0
-                    if ardisik_hata >= ARDISIK_BAGLANTI_HATASI_SINIRI:
-                        print(f"\nOllama'ya art arda {ardisik_hata} kez bağlanılamadı; deney durduruldu. "
-                              "Ollama'yı başlatıp aynı komutu tekrar çalıştırın, kaldığı yerden devam eder.")
+                    ardisik_hata = ardisik_hata + 1 if gecici_hata_mi(kayit) else 0
+                    if ardisik_hata >= ARDISIK_GECICI_HATA_SINIRI:
+                        print(f"\nArt arda {ardisik_hata} geçici hata (bağlantı, zaman aşımı veya istek limiti); "
+                              f"deney durduruldu. Son hata: {kayit['hata']}\n"
+                              "Sorunu giderip aynı komutu tekrar çalıştırın, kaldığı yerden devam eder.")
                         return yazilan
     return yazilan
 
@@ -150,10 +158,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--yontem", default="hepsi", help=f"{', '.join(YONTEMLER)} veya hepsi")
     ap.add_argument("--veri", type=Path, default=PILOT_SET, help="JSONL test seti veya veri klasörü")
     ap.add_argument("--n", type=int, default=None, help="yalnızca ilk N soru (hızlı deneme)")
+    ap.add_argument("--karistir", action="store_true",
+                    help="soruları sabit tohumla karıştır (--n ile her zorluktan soru içeren deneme için)")
     ap.add_argument("--cikti", type=Path, default=SONUC_KLASORU, help="sonuç klasörü")
     args = ap.parse_args(argv)
 
     ornekler = ornekleri_yukle(args.veri)
+    if args.karistir:
+        random.Random(TOHUM).shuffle(ornekler)
     if args.n:
         ornekler = ornekler[:args.n]
     modeller, yontemler = modelleri_coz(args.model), yontemleri_coz(args.yontem)

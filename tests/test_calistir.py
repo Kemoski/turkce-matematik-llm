@@ -60,6 +60,34 @@ def test_ollama_kapaliyken_durur_ve_sonra_devam_eder(sahte_ollama, tmp_path, cap
     assert deney.main(args) == 5  # bağlantı hatalı kayıtlar tamamlanmış sayılmaz
 
 
+def test_zaman_asimi_kayitlari_tekrar_denenir(sahte_ollama, tmp_path):
+    args = ["--model", "qwen3.5:4b", "--yontem", "cot", "--n", "2", "--cikti", str(tmp_path)]
+    sahte_ollama.zaman_asimi = True
+    deney.main(args)
+    sahte_ollama.zaman_asimi = False
+    sahte_ollama.yanitla(lambda p, g: "\\boxed{1}")
+    assert deney.main(args) == 2  # zaman aşımlı kayıtlar tamamlanmış sayılmadı
+
+
+def test_v2_alanlari_kayda_gecer(sahte_ollama, tmp_path):
+    ornek = {"id": "u2_0001", "soru": "f(x) = 2x ise f(3)?", "dogru_cevap": 6, "tur": "fonksiyon",
+             "alt_tur": "deger", "derece": 1, "adim": None, "zorluk": 1, "ozellikler": [],
+             "yazim": "standart", "kaynak": "uretilen_v2"}
+    sahte_ollama.yanitla(lambda p, g: "\\boxed{6}")
+    deney.calistir(["qwen3.5:4b"], ["cot"], [ornek], tmp_path)
+    k = kayitlar(tmp_path)[0]
+    assert (k["zorluk"], k["alt_tur"], k["derece"], k["dogru_mu"]) == (1, "deger", 1, True)
+
+
+def test_karistir_her_seferinde_ayni_alt_kumeyi_secer(sahte_ollama, tmp_path):
+    args = ["--model", "m", "--yontem", "zero_shot", "--n", "10", "--karistir"]
+    deney.main(args + ["--cikti", str(tmp_path / "a")])
+    deney.main(args + ["--cikti", str(tmp_path / "b")])
+    ida = [k["id"] for k in kayitlar(tmp_path / "a")]
+    assert ida == [k["id"] for k in kayitlar(tmp_path / "b")]
+    assert len({i.split("_")[0] for i in ida}) > 1  # yalnızca ilk sözel sorular değil
+
+
 def test_beklenmeyen_istisna_kayda_gecer(monkeypatch, tmp_path):
     def patlayan(model, soru, ornek=None):
         raise RuntimeError("bozuk")

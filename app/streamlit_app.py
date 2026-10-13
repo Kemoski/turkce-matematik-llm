@@ -228,12 +228,18 @@ with sekme_sonuc:
     else:
         st.caption("Henüz çözüm yok.")
 
-    st.subheader(f"Deney kayıtları ({ayarlar.SONUC_KLASORU.name}/)")
+    st.subheader("Deney kayıtları")
+    # results/ ve içinde kayıt bulunan alt klasörler (ör. results/v2)
+    klasorler = [ayarlar.SONUC_KLASORU] + sorted(
+        k for k in ayarlar.SONUC_KLASORU.glob("*") if k.is_dir() and any(k.glob("*.jsonl")))
+    klasor_adlari = [str(k.relative_to(ayarlar.SONUC_KLASORU.parent)) for k in klasorler]
+    secili_klasor = klasorler[klasor_adlari.index(
+        st.selectbox("Sonuç klasörü", klasor_adlari, key="sonuc_klasoru"))]
     try:
         import matplotlib.pyplot as plt
 
         from eval import analiz
-        kayitlar = analiz.yukle(ayarlar.SONUC_KLASORU)
+        kayitlar = analiz.yukle(secili_klasor)
         tablolar = analiz.tablolari_hesapla(kayitlar)
         ozet = tablolar["ozet"]
         st.caption(f"{len(kayitlar)} kayıt · {kayitlar['model'].nunique()} model · "
@@ -255,6 +261,14 @@ with sekme_sonuc:
             "Süre dağılımı": lambda: analiz.sure_dagilimi_grafigi(kayitlar),
             "Ortalama token": lambda: analiz.token_grafigi(ozet),
         }
+        if "model_ozeti" in tablolar:  # zorluk bilgisi olan (v2) sonuçlar: zorluk grafikleri başa
+            GRAFIK_SECENEKLERI = {
+                "Zorluk seviyesine göre doğruluk": lambda: analiz.zorluk_egrisi_grafigi(tablolar["model_ozeti"]),
+                "Soru tipine göre doğruluk": lambda: analiz.kirilim_grafigi(
+                    kayitlar, "alt_tur", ["sozel", "deger", "denklem", "ters", "bileske", "bileske_denklem"],
+                    "Soru tipine göre doğruluk"),
+                "Soru bazında sonuçlar (ısı haritası)": lambda: analiz.soru_haritasi_grafigi(tablolar["soru_matrisi"]),
+            } | GRAFIK_SECENEKLERI
         secilen = st.selectbox("Grafik", list(GRAFIK_SECENEKLERI), key="grafik_secimi")
         fig = GRAFIK_SECENEKLERI[secilen]()
         if fig is None:
@@ -262,6 +276,42 @@ with sekme_sonuc:
         else:
             st.pyplot(fig, use_container_width=True)
             plt.close(fig)
+
+        if "model_ozeti" in tablolar:
+            st.markdown("**Model özeti: zorluk seviyesine göre kaç soru, kaç doğru, ne kadar sürede**")
+            st.dataframe(tablolar["model_ozeti"], use_container_width=True)
+
+            st.markdown("**Soru gezgini**: her soruda hangi model/yöntem doğru (✅) veya yanlış (❌) yaptı")
+            matris = tablolar["soru_matrisi"]
+            g1, g2 = st.columns(2)
+            zorluk_filtre = g1.multiselect("Zorluk", sorted(matris["zorluk"].dropna().astype(int).unique()),
+                                           key="gezgin_zorluk")
+            tip_filtre = g2.multiselect("Soru tipi", sorted(matris["alt_tur"].dropna().unique()), key="gezgin_tip")
+            maske = pd.Series(True, index=matris.index)
+            if zorluk_filtre:
+                maske &= matris["zorluk"].isin(zorluk_filtre)
+            if tip_filtre:
+                maske &= matris["alt_tur"].isin(tip_filtre)
+            gorunum = matris[maske]
+            dogru_sutunlari = [s for s in matris.columns if s.endswith(" doğru")]
+            st.dataframe(gorunum[["id", "zorluk", "alt_tur", "soru", "dogru_cevap", "çözen_sayısı"] + dogru_sutunlari]
+                         .assign(**{s: gorunum[s].map({1: "✅", 0: "❌"}) for s in dogru_sutunlari}),
+                         use_container_width=True, hide_index=True)
+            st.download_button("CSV indir (soru matrisi)", matris.to_csv(index=False).encode("utf-8-sig"),
+                               "soru_matrisi.csv", "text/csv")
+
+            mc = tablolar["mcnemar"]
+            if not mc.empty:
+                with st.expander("Model farkları anlamlı mı? (McNemar testi)"):
+                    st.caption("p < 0,05 ise iki modelin bu sorulardaki doğruluk farkı tesadüfle açıklanamaz.")
+                    st.dataframe(mc, use_container_width=True, hide_index=True)
+
+        sup = tablolar["supheli_etiketler"]
+        if not sup.empty:
+            with st.expander(f"Veri kalitesi: etiketi şüpheli {len(sup)} soru"):
+                st.caption("Modellerin çoğunluğu aynı cevapta birleşip veri setindeki doğru cevapla çelişiyor. "
+                           "Etiket hatası olabilir, ortak bir model yanılgısı da olabilir; elle inceleyin.")
+                st.dataframe(sup, use_container_width=True, hide_index=True)
 
         gg = tablolar["guven_gruplari"]
         if not gg.empty:

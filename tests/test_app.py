@@ -85,6 +85,30 @@ def test_sonuclar_sekmesi_grafik_gosterir(sahte_ollama, gecici_sonuc_klasoru):
         assert at.get("imgs"), secenek
 
 
+def test_v2_klasoru_zorluk_grafikleri_ve_soru_gezgini(sahte_ollama, gecici_sonuc_klasoru):
+    import sys
+    sys.path.insert(0, str(ayarlar.PROJE_KOK / "tests"))
+    from test_analiz_zorluk import v2_sonuclari
+    v2 = gecici_sonuc_klasoru / "v2"
+    v2.mkdir()
+    v2_sonuclari(v2)
+    st.cache_data.clear()
+    at = AppTest.from_file(UYGULAMA, default_timeout=60)
+    at.run()
+    at.selectbox(key="sonuc_klasoru").set_value("results\\v2" if "\\" in str(v2) else "results/v2").run()
+    assert not at.exception
+    secim = at.selectbox(key="grafik_secimi")
+    assert len(secim.options) == 11 and secim.options[0] == "Zorluk seviyesine göre doğruluk"
+    for secenek in secim.options[:3]:
+        at.selectbox(key="grafik_secimi").set_value(secenek).run()
+        assert not at.exception, secenek
+        assert at.get("imgs"), secenek
+    at.multiselect(key="gezgin_zorluk").set_value([5]).run()
+    assert not at.exception
+    gezgin = [d for d in at.dataframe if "çözen_sayısı" in d.value.columns]
+    assert gezgin and len(gezgin[0].value) == 10 and set(gezgin[0].value["zorluk"]) == {5}
+
+
 def test_ollama_kapaliyken_uyari(sahte_ollama):
     st.cache_data.clear()
     sahte_ollama.kapali = True

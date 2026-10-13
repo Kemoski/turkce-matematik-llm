@@ -47,8 +47,14 @@ def ifade_olustur(katsayilar: list[int]) -> sympy.Expr:
     return sum(k * x ** (derece - i) for i, k in enumerate(katsayilar))
 
 
+UST_SIMGELER = {2: "²", 3: "³"}
+
+
 def polinom_yaz(katsayilar: list[int], us: str = "²", degisken: str = "x") -> str:
-    """[1, 3, 5] → 'x² + 3x + 5'. `us` gayriresmî yazımda '^2' olur."""
+    """
+    [1, 3, 5] → 'x² + 3x + 5'. `us` üs yazım biçimidir: '²' üst simge (x², x³),
+    '^2' şapka (gayriresmî: x^2, x^3).
+    """
     derece = len(katsayilar) - 1
     parcalar = []
     for i, k in enumerate(katsayilar):
@@ -60,8 +66,8 @@ def polinom_yaz(katsayilar: list[int], us: str = "²", degisken: str = "x") -> s
             terim = str(mutlak)
         else:
             terim = ("" if mutlak == 1 else str(mutlak)) + degisken
-            if kuvvet == 2:
-                terim += us
+            if kuvvet >= 2:
+                terim += UST_SIMGELER[kuvvet] if us == "²" else f"^{kuvvet}"
         if not parcalar:
             parcalar.append(("-" if k < 0 else "") + terim)
         else:
@@ -73,27 +79,28 @@ def gayriresmi_bicim(rng: random.Random, derece: int) -> dict:
     """Hangi gayriresmî dönüşümlerin uygulanacağını seçer (en az biri)."""
     secenekler = ["fx", "buyuk_x", "bosluksuz"]
     secilen = set(rng.sample(secenekler, rng.randint(1, 3)))
-    if derece == 2:
+    if derece >= 2:
         secilen.add("us_sapka")
     return {
-        "f": "fx" if "fx" in secilen else "f(x)",
+        "f": "fx" if "fx" in secilen else "f(x)",  # fonksiyon_metni başka ad için değiştirir
         "us": "^2" if "us_sapka" in secilen else "²",
         "degisken": "X" if "buyuk_x" in secilen else "x",
         "bosluksuz": "bosluksuz" in secilen,
     }
 
 
-def fonksiyon_metni(rng: random.Random, katsayilar: list[int], gayriresmi: bool) -> tuple[str, str]:
-    """(f yazımı, polinom yazımı) döndürür."""
+def fonksiyon_metni(rng: random.Random, katsayilar: list[int], gayriresmi: bool,
+                    ad: str = "f") -> tuple[str, str]:
+    """(fonksiyon adı yazımı, polinom yazımı) döndürür; ad='g' → 'g(x)' / 'gx'."""
     if not gayriresmi:
-        return "f(x)", polinom_yaz(katsayilar)
+        return f"{ad}(x)", polinom_yaz(katsayilar)
     bicim = gayriresmi_bicim(rng, len(katsayilar) - 1)
     p = polinom_yaz(katsayilar, us=bicim["us"], degisken=bicim["degisken"])
     if bicim["bosluksuz"]:
         p = p.replace(" ", "")
     if (bicim["f"], p) == ("f(x)", polinom_yaz(katsayilar)):
-        return "fx", p  # dönüşüm görünür bir fark yaratmadıysa
-    return bicim["f"], p
+        return f"{ad}x", p  # dönüşüm görünür bir fark yaratmadıysa
+    return bicim["f"].replace("f", ad), p
 
 
 def fonksiyon_sorulari(n: int = 30, tohum: int = TOHUM) -> list[dict]:

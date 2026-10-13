@@ -101,6 +101,45 @@ python -m eval.analiz --sonuclar results/
 Grafikler renksiz basılabilmesi için gri ton ve desenle çizilir. Aynı grafikler arayüzün
 **📊 Sonuçlar** sekmesinde de seçilerek görüntülenebilir. Yanlış cevaplar: `results/hatalar.csv`.
 
+## 5b. Zorluk deneyi (v2 seti, 300 soru)
+
+`data/test_v2.jsonl`: 150 sözel + 150 üretilmiş soru; **5 zorluk seviyesinin her birinde 30 + 30**.
+Üretilmiş sorularda her seviyenin yarısı gayriresmî yazımlıdır (yazım zorluktan bağımsız tutulur).
+
+| Zorluk | Sözel (gsm8k_tr) | Üretilmiş |
+|---|---|---|
+| 1 | ≤ 2 çözüm adımı | f(a), 1. derece |
+| 2 | 3 adım | f(a) 2. derece; f(a) = b, 1. derece |
+| 3 | 4 adım | f(a) 3. derece; f(a) = b 2. derece (pozitif kök); f⁻¹(b) |
+| 4 | 5–6 adım | f(a) = b 3. derece; (f∘g)(a); kesirli girdiyle f(a) 3. derece |
+| 5 | ≥ 7 adım | f(g(a)) = b (pozitif kök) |
+
+Zorluk, model sonuçlarına bakılmadan `data/zorluk.py` kurallarıyla hesaplanır. Her soruda
+`tur`, `alt_tur`, `derece`, `adim`, `ozellikler`, `zorluk`, `yazim` alanları vardır.
+
+```powershell
+python -m data.test_v2_olustur        # seti yeniden üretir (deterministik)
+
+# hızlı deneme: her seviyeden karışık 20 soru
+python -m eval.calistir --model gemma4:e4b --yontem cot --veri data/test_v2.jsonl --cikti results/v2_deneme --n 20 --karistir
+
+# tam deney (yerel 3 model × 3 yöntem × 300 soru, yaklaşık bir gece)
+python -m eval.calistir --model gemma4:e4b,qwen3.5:4b,qwen3.5:9b --yontem zero_shot,cot,pal_dogrulama --veri data/test_v2.jsonl --cikti results/v2
+
+python -m eval.analiz --sonuclar results/v2
+```
+
+v2 analizinde ek çıktılar: `model_ozeti.csv` (her model zorluk seviyesine göre kaç soruyu kaç
+dakikada çözdü), `soru_matrisi.csv` (her soru × her model/yöntem doğru/yanlış, cevap, süre),
+`mcnemar.csv` (model farkları anlamlı mı), `supheli_etiketler.csv` (etiketi şüpheli sorular),
+`zorluk_egrisi.png`, `kirilim_alt_tur.png`, `soru_haritasi.png`.
+
+**Bulut modelleri (Ollama):** `ollama signin` ile ollama.com hesabına giriş yapıldıktan sonra bulut
+modelleri yerel modellerle aynı API'den çalışır. Kullanılabilir modeller ve kullanım limitleri
+ollama.com'da listelenir. Model adını `--model` listesine eklemek yeterlidir. İstek limiti (429),
+zaman aşımı gibi geçici hatalar kayda geçer ama tamamlanmış sayılmaz; aynı komut tekrar
+çalıştırılınca bu sorular yeniden denenir.
+
 ## 6. Arayüz
 
 ```powershell
