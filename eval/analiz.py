@@ -505,9 +505,12 @@ def zorluk_egrisi_grafigi(ozet_z: pd.DataFrame) -> Figure | None:
         ax.set_ylim(0, 105)
         _eksen_sade(ax)
     eksenler[0][0].set_ylabel("Doğruluk (%)")
-    eksenler[0][0].legend(title="Model", frameon=False, fontsize=8, loc="lower left")
+    tutamaclar, etiketler = eksenler[0][0].get_legend_handles_labels()
     fig.suptitle("Zorluk seviyesine göre doğruluk (hata çubuğu: %95 Wilson aralığı)")
     fig.tight_layout()
+    # açıklama kutusu veri noktalarıyla çakışmasın diye panellerin altında
+    fig.legend(tutamaclar, etiketler, title="Model", frameon=False, ncols=max(len(etiketler), 1),
+               loc="upper center", bbox_to_anchor=(0.5, 0.0))
     return fig
 
 
