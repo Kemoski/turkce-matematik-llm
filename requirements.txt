@@ -7,3 +7,10 @@ matplotlib
 tqdm
 pytest
 huggingface_hub
+# web arayüzü (api/sunucu.py + web/)
+fastapi
+uvicorn
+# Excel karşılaştırma dosyası (eval/excel_rapor.py)
+openpyxl
+# yalnızca testler (FastAPI TestClient)
+httpx

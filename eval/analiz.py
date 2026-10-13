@@ -23,6 +23,7 @@ Sonuçlarda zorluk alanı varsa (v2 seti) ek olarak:
   mcnemar.csv         model çiftleri arası anlamlılık testi (yöntem ve zorluk bazında)
   soru_matrisi.csv    her soru × her model/yöntem: doğru (1/0), cevap, süre (Excel'de açılır)
   zorluk_egrisi.png, kirilim_alt_tur.png, soru_haritasi.png
+karsilastirma.xlsx    Excel: özet, zorluğa göre karşılaştırma, soru bazında ✓/✗ matrisi (eval/excel_rapor.py)
 Sonuçlarda tuzak (çözülemez) sorular varsa doğruluk tablolarına katılmaz; ayrıca:
   tanimsiz_tespiti.csv  tuzak yakalama oranı (türe göre) ve normal sorularda yanlış alarm oranı
   ../hatalar.csv      yanlış cevaplanan sorular (hata analizi için)
@@ -91,12 +92,32 @@ def yukle(klasor: Path) -> pd.DataFrame:
         raise FileNotFoundError(f"{klasor} içinde sonuç kaydı (*.jsonl) yok")
     df = pd.DataFrame(satirlar)
     for alan in ("guven", "guven_skoru", "kod_hatasi", "kod", "tur", "yazim", "token", "sure_sn",
-                 "alt_tur", "derece", "zorluk", "tahmin", "dogru_cevap", "tanimsiz"):
+                 "alt_tur", "derece", "zorluk", "tahmin", "dogru_cevap", "tanimsiz", "soru"):
         if alan not in df:
             df[alan] = None
-    df["tanimsiz"] = df["tanimsiz"].fillna(False).astype(bool)  # eski (v1) kayıtlarda alan yok
-    df["dogru_mu"] = df["dogru_mu"].fillna(False).astype(bool)
+    df["tanimsiz"] = df["tanimsiz"].astype(object).where(df["tanimsiz"].notna(), False).astype(bool)  # eski (v1) kayıtlarda alan yok
+    df = pilot_zorlugunu_tamamla(df)
+    df["dogru_mu"] = df["dogru_mu"].astype(object).where(df["dogru_mu"].notna(), False).astype(bool)
     return df.drop_duplicates(["id", "model", "yontem"], keep="last").reset_index(drop=True)
+
+
+def pilot_zorlugunu_tamamla(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Pilot deney kayıtlarında zorluk alanı yoktur; v2 için tanımlanan aynı kural (data/zorluk.py)
+    pilot sorulara geriye dönük uygulanır. Böylece pilot sonuçları da zorluğa göre incelenebilir.
+    """
+    eksik = df["zorluk"].isna() & df["id"].astype(str).str.match(r"^(gsm|fonk|denk)_\d+$")
+    if not eksik.any():
+        return df
+    from data.zorluk import pilot_soru_bilgisi
+    bilgi = pilot_soru_bilgisi()
+    df = df.copy()
+    for alan in ("alt_tur", "derece", "adim", "zorluk"):
+        if alan not in df:
+            df[alan] = None
+        df[alan] = df[alan].astype(object)
+        df.loc[eksik, alan] = df.loc[eksik, "id"].map(lambda i: bilgi.get(i, {}).get(alan))
+    return df
 
 
 def _sirala(df: pd.DataFrame) -> pd.DataFrame:
@@ -606,6 +627,9 @@ def analiz_et(sonuclar: Path, cikti: Path | None = None) -> dict[str, pd.DataFra
     for ad, fig in grafikler(normal_sorular(df), tablolar).items():
         fig.savefig(cikti / f"{ad}.png", dpi=150, bbox_inches="tight")
         plt.close(fig)
+    from eval.excel_rapor import kitap_olustur
+    kitap_olustur(normal_sorular(df), cikti / "karsilastirma.xlsx", sonuclar,
+                  tablolar["supheli_etiketler"], tablolar.get("tanimsiz_tespiti"))
     return tablolar
 
 

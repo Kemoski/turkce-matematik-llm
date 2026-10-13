@@ -104,7 +104,9 @@ Grafikler renksiz basılabilmesi için gri ton ve desenle çizilir. Aynı grafik
 ## 5b. Zorluk deneyi (v2 seti, 300 soru)
 
 `data/test_v2.jsonl`: 150 sözel + 150 üretilmiş soru; **5 zorluk seviyesinin her birinde 30 + 30**.
-Üretilmiş sorularda her seviyenin yarısı gayriresmî yazımlıdır (yazım zorluktan bağımsız tutulur).
+Her seviyede sözel ve üretilmiş soruların yarısı gayriresmî yazımlıdır (yazım zorluktan bağımsız
+tutulur). Gayriresmî sözel sorular Türkçe karaktersiz, küçük harfli ve noktalamasızdır
+("timothynin george un sahip oldugu kalemlerin uc kati kadar kalemi var ...").
 
 | Zorluk | Sözel (gsm8k_tr) | Üretilmiş |
 |---|---|---|
@@ -126,13 +128,33 @@ python -m eval.calistir --model gemma4:e4b --yontem cot --veri data/test_v2.json
 # tam deney (yerel 3 model × 3 yöntem × 300 soru, yaklaşık bir gece)
 python -m eval.calistir --model gemma4:e4b,qwen3.5:4b,qwen3.5:9b --yontem zero_shot,cot,pal_dogrulama --veri data/test_v2.jsonl --cikti results/v2
 
+# tuzak (çözülemez) sorular: aynı klasöre yazılır, analizde ayrı raporlanır (40 soru, kısa)
+python -m eval.calistir --model gemma4:e4b,qwen3.5:4b,qwen3.5:9b --yontem zero_shot,cot,pal_dogrulama --veri data/tuzak_sorular.jsonl --cikti results/v2
+
 python -m eval.analiz --sonuclar results/v2
 ```
+
+Ek deney seçenekleri:
+
+| Seçenek | Ne yapar |
+|---|---|
+| `--dusunme` | Modelin düşünme (thinking) modunu açar; kayıtlarda model adı `+dusunme` ekiyle ayrı tutulur |
+| `--on-kontrol-kapali` | Kural tabanlı ön kontrolü kapatır (modelin kendi başına hatalı soruyu tanıma başarısı için) |
+| `--model "a\|b"` | `pal_dogrulama`'da çapraz doğrulama: CoT a modelinde, PAL b modelinde çalışır |
+| `--karistir` | `--n` ile birlikte her zorluktan karışık bir alt küme seçer |
 
 v2 analizinde ek çıktılar: `model_ozeti.csv` (her model zorluk seviyesine göre kaç soruyu kaç
 dakikada çözdü), `soru_matrisi.csv` (her soru × her model/yöntem doğru/yanlış, cevap, süre),
 `mcnemar.csv` (model farkları anlamlı mı), `supheli_etiketler.csv` (etiketi şüpheli sorular),
-`zorluk_egrisi.png`, `kirilim_alt_tur.png`, `soru_haritasi.png`.
+`tanimsiz_tespiti.csv` (tuzak yakalama ve yanlış alarm oranı), `zorluk_egrisi.png`,
+`kirilim_alt_tur.png`, `soru_haritasi.png` ve **`karsilastirma.xlsx`**.
+
+**Excel karşılaştırma dosyası** (`<sonuçlar>/analiz/karsilastirma.xlsx`, ayrıca `python -m eval.excel_rapor`):
+- *Özet* ve *Zorluk* sayfaları: her model/yöntemin doğruluğu, soru sayısı ve süresi; zorluk 1–5 ayrı ayrı.
+  Sayılar *Kayıtlar* sayfasından formülle (COUNTIFS/SUMIFS) hesaplanır.
+- *Soru Matrisi*: her satır bir soru, her sütun bir model/yöntem, hücre ✓ veya ✗. Sorular zorluğa göre
+  gruplanır; gri grup satırı o gruptaki doğruluğu gösterir ve soldaki [−]/[+] ile açılıp kapanır.
+- Pilot sonuçları için de üretilir: pilot sorulara aynı zorluk kuralı geriye dönük uygulanır.
 
 **Bulut modelleri (Ollama):** `ollama signin` ile ollama.com hesabına giriş yapıldıktan sonra bulut
 modelleri yerel modellerle aynı API'den çalışır. Kullanılabilir modeller ve kullanım limitleri
@@ -142,12 +164,20 @@ zaman aşımı gibi geçici hatalar kayda geçer ama tamamlanmış sayılmaz; ay
 
 ## 6. Arayüz
 
+**Web arayüzü (önerilen, HTML/CSS/JS):**
+
 ```powershell
-streamlit run app/streamlit_app.py
+python -m api.sunucu
 ```
 
-Kenar çubuğundan model, yöntem, sıcaklık ve veri seti seçilir. Sekmeler: test setinden soru,
-kendi sorum, karşılaştırma, sonuçlar, toplu test.
+Tarayıcıda http://127.0.0.1:8000 açılır (yalnızca bu bilgisayardan erişilebilir). Sekmeler:
+- **Soru Çöz:** soruyu yaz ya da test setinden rastgele getir → cevap, güven etiketi, CoT/PAL uzlaşması,
+  numaralı çözüm adımları (matematik ifadeleri düzgün gösterilir), kodun hesapladığı ara değerler,
+  çalıştırılan kod ve **"Sade dille açıkla"** düğmesi (çözümü öğrenci diliyle anlatan ek model çağrısı).
+- **Karşılaştır:** aynı soruyu iki model/yöntemle yan yana çözer.
+- **Sonuçlar:** sonuç klasörü seçilir; zorluk tablosu, 11 grafik, soru gezgini (✓/✗), Excel indirme.
+
+**Streamlit arayüzü (ilk sürüm, hâlâ çalışır):** `streamlit run app/streamlit_app.py`
 
 ## 7. Demo senaryosu
 
@@ -163,16 +193,33 @@ kendi sorum, karşılaştırma, sonuçlar, toplu test.
 cozucu/            çekirdek paket
   ayarlar.py       tüm sabitler (Ollama adresi, modeller, sıcaklık, zaman aşımları, tohum)
   model_client.py  Ollama istemcisi (/api/tags, /api/chat)
-  cevap.py         cevap ayıklama (\boxed{} > "Cevap:" > son sayı) ve toleranslı karşılaştırma
+  cevap.py         cevap ayıklama (\boxed{} > "Cevap:" > son sayı), TANIMSIZ tespiti, toleranslı karşılaştırma
   veri.py          veri seti okuma (sütun adı otomatik bulma, JSONL)
-  solvers/         5 yöntem, ortak arayüz coz(model, soru, ornek) -> dict
+  on_kontrol.py    kural tabanlı ön kontrol (tanımlanmamış fonksiyon soruluyor mu?)
+  aciklama.py      çözümü adımlara bölme ve "sade dille açıkla"
+  solvers/         5 yöntem, ortak arayüz coz(model, soru, ornek) -> dict; promptlar.py
   verifiers/       kod sandbox'ı, uzlaşma, yerine koyma, güven skoru
-data/              soru üretici + pilot test seti
-eval/              deney betiği + analiz
+data/              soru üreticiler (pilot, v2, tuzak), zorluk kuralı, test setleri
+eval/              deney betiği, analiz, Excel raporu
+api/ + web/        web arayüzü (FastAPI + HTML/CSS/JS)
 app/               Streamlit arayüzü
 tests/             pytest (sahte Ollama ile)
 indir.py           veri seti indirici
 ```
+
+## 8b. Pilot sonrası değişiklikler (prompt sürümü v2)
+
+Pilot deney (`results/`) prompt **v1** ile yapıldı; v2 setindeki deneyler **v2** ile yapılır.
+Her kayıtta `ayarlar.prompt_surumu` saklanır.
+
+| Değişiklik | Neden |
+|---|---|
+| `pal_dogrulama` anlaşmazlıkta CoT cevabını seçer (önce PAL'ı seçiyordu) | Pilotta anlaşmazlıklarda CoT çok daha sık haklıydı (qwen3.5:4b sözelde 14'e 1) |
+| PAL hata verip CoT cevabı kaldığında güven skoru 0 yerine 0,85 | Bu "orta" grup %95–100 doğruydu; eski skor kalibrasyonu bozuyordu |
+| PAL prompt'una SymPy `Eq`/`solve` örneği; kod hata verirse hata mesajıyla bir kez düzelttirme | PAL kodlarının %8–19'u hatalıydı, çoğu yanlış SymPy kullanımı |
+| Prompt'larda TANIMSIZ kuralı + kural tabanlı ön kontrol + 40 tuzak soru | Hatalı/çözülemez sorulara sayı uydurulmaması; yakalama ve yanlış alarm ölçülür |
+| Gayriresmî sözel sorular | Pilotta yazım etkisi soru türüyle karışıyordu |
+| Girdi token sayısı, `--dusunme`, çapraz model, zaman aşımı/429 tekrar denemesi | Ölçüm eksikleri ve bulut modelleri |
 
 ## 9. Sınırlamalar
 
@@ -180,4 +227,9 @@ indir.py           veri seti indirici
   serbest sorularda güven yalnızca CoT–PAL uzlaşmasına dayanır.
 - CoT ve PAL aynı modelden geldiği için aynı yanlışta uzlaşabilirler (özellikle soru yanlış anlaşıldığında).
 - PAL sandbox'ı AST denetimi + ayrı süreç + zaman aşımıdır; işletim sistemi düzeyinde bir yalıtım değildir.
-- n = 100 küçük bir örneklemdir; sonuçlar %95 güven aralıklarıyla birlikte yorumlanmalıdır.
+- n = 100 küçük bir örneklemdir; sonuçlar %95 güven aralıklarıyla birlikte yorumlanmalıdır
+  (v2 setinde her zorluk seviyesinde 60 soru vardır; model farkları için McNemar testi raporlanır).
+- gsm8k_tr_v02 çevirisinde bazı soruların etiketi hatalıdır (ör. birim çevirisi hatası);
+  `supheli_etiketler` tablosu bunları elle inceleme için listeler.
+- Veri setleri depoya konmaz (`veri_setleri/`). gsm8k_tr_v02'nin veri kartında lisans belirtilmemiştir;
+  depodaki test setleri bu setten seçilmiş soruları içerir, bu yüzden depo özel tutulmaktadır.

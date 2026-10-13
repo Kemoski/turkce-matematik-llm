@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Türkçe Matematik Çözücü</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="ust">
+    <div class="marka">
+      <span class="logo">∑</span>
+      <div>
+        <h1>Türkçe Matematik Çözücü</h1>
+        <p>Yerel dil modelleriyle çözüm ve modelden bağımsız doğrulama</p>
+      </div>
+    </div>
+    <div class="durum" id="ollama-durum"><span class="nokta"></span><span>Ollama kontrol ediliyor…</span></div>
+  </header>
+
+  <div class="yerlesim">
+    <aside class="panel ayarlar">
+      <h2>Ayarlar</h2>
+      <label class="alan">Model
+        <select id="model"></select>
+      </label>
+      <div class="alan">Yöntem
+        <div id="yontemler" class="yontem-listesi" role="radiogroup"></div>
+      </div>
+      <label class="alan">Sıcaklık <span id="sicaklik-deger" class="soluk">0.0</span>
+        <input type="range" id="sicaklik" min="0" max="1" step="0.1" value="0">
+        <small class="soluk">0 = her seferinde aynı cevap (deneylerde kullanılan). cot_sc her zaman 0.7 kullanır.</small>
+      </label>
+    </aside>
+
+    <main>
+      <nav class="sekmeler" role="tablist">
+        <button class="sekme etkin" data-sekme="coz" role="tab">Soru Çöz</button>
+        <button class="sekme" data-sekme="karsilastir" role="tab">Karşılaştır</button>
+        <button class="sekme" data-sekme="sonuclar" role="tab">Sonuçlar</button>
+      </nav>
+
+      <!-- SORU ÇÖZ -->
+      <section id="coz" class="sekme-icerik etkin">
+        <div class="panel">
+          <label class="alan">Sorunuz
+            <textarea id="soru" rows="3" placeholder="Örn: fx fonksiyonu x^2 + 3X + 5'tir, f(4) kaçtır?"></textarea>
+          </label>
+          <div class="ornekler">
+            <span class="soluk">Örnekler:</span>
+            <button class="cip" data-ornek="fx fonksiyonu x^2 + 3X + 5'tir, f(4) kaçtır?">f(4) = ?</button>
+            <button class="cip" data-ornek="f(x) = x² - 2x - 3 ve f(a) = 5 ise a'nın pozitif değeri kaçtır?">Denklem</button>
+            <button class="cip" data-ornek="Bir otobüste 45 yolcu var. İlk durakta 12 kişi indi, 8 kişi bindi. Otobüste kaç yolcu oldu?">Sözel</button>
+            <button class="cip" data-ornek="f(x) = 2x + 3 ise y(4) kaçtır?">Hatalı soru</button>
+          </div>
+          <div class="test-getir">
+            <span class="soluk">veya test setinden:</span>
+            <select id="test-veri"><option value="v2">v2 (300 soru)</option><option value="pilot">Pilot (100)</option><option value="tuzak">Tuzak (40)</option></select>
+            <select id="test-zorluk"><option value="">Her zorluk</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
+            <button id="test-getir" class="ikincil">Rastgele soru getir</button>
+          </div>
+          <div id="soru-bilgi" class="soru-bilgi gizli"></div>
+          <div class="eylem">
+            <button id="coz-dugme" class="birincil">Çöz</button>
+            <span id="coz-sayac" class="soluk"></span>
+          </div>
+        </div>
+        <div id="sonuc"></div>
+      </section>
+
+      <!-- KARŞILAŞTIR -->
+      <section id="karsilastir" class="sekme-icerik">
+        <div class="panel">
+          <label class="alan">Soru
+            <textarea id="k-soru" rows="2">fx fonksiyonu x^2 + 3X + 5'tir, f(4) kaçtır?</textarea>
+          </label>
+          <div class="iki-sutun">
+            <div><h3>A</h3><select id="k-model-a"></select><select id="k-yontem-a"></select></div>
+            <div><h3>B</h3><select id="k-model-b"></select><select id="k-yontem-b"></select></div>
+          </div>
+          <div class="eylem"><button id="k-dugme" class="birincil">İkisini de çöz</button><span id="k-sayac" class="soluk"></span></div>
+        </div>
+        <div class="iki-sutun"><div id="k-sonuc-a"></div><div id="k-sonuc-b"></div></div>
+      </section>
+
+      <!-- SONUÇLAR -->
+      <section id="sonuclar" class="sekme-icerik">
+        <div class="panel satir">
+          <label class="alan yatay">Sonuç klasörü <select id="s-klasor"></select></label>
+          <button id="s-yenile" class="ikincil">Yenile</button>
+          <a id="s-excel" class="birincil baglanti" href="#">Excel indir</a>
+        </div>
+        <div id="s-icerik"></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -63,6 +63,36 @@ def adim_puani(adim: int) -> int:
     return 5
 
 
+def pilot_soru_bilgisi() -> dict[str, dict]:
+    """
+    Pilot setteki (zorluk alanı olmadan üretilmiş) sorulara aynı kuralla geriye dönük
+    alt_tur/derece/adim/zorluk atar. Sözel sorularda adım sayısı için gsm8k_tr_v02 gerekir;
+    veri seti yoksa sözel soruların zorluğu boş kalır.
+    """
+    from cozucu.ayarlar import GSM8K_TR_V02, PILOT_SET
+    from cozucu.veri import jsonl_oku
+
+    if not PILOT_SET.exists():
+        return {}
+    cozumler = {}
+    if GSM8K_TR_V02.exists():
+        import pandas as pd
+        gsm = pd.read_parquet(GSM8K_TR_V02)
+        cozumler = dict(zip(gsm["question"].str.strip(), gsm["answer"]))
+    bilgi = {}
+    for q in jsonl_oku(PILOT_SET):
+        if q["tur"] == "sozel":
+            adim = adim_sayisi(cozumler[q["soru"]]) if q["soru"] in cozumler else None
+            bilgi[q["id"]] = {"alt_tur": "sozel", "derece": None, "adim": adim,
+                              "zorluk": sozel_zorluk(adim) if adim else None}
+        else:
+            tip = "deger" if q["tur"] == "fonksiyon" else "denklem"
+            derece = 2 if "x**2" in q["dogrulama"]["ifade"] else 1
+            bilgi[q["id"]] = {"alt_tur": tip, "derece": derece, "adim": None,
+                              "zorluk": uretilen_zorluk(tip, derece)}
+    return bilgi
+
+
 def sozel_zorluk(adim: int) -> int:
     """
     Sözel sorunun zorluğu = adım puanı.

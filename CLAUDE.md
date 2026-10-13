@@ -22,8 +22,9 @@ Projenin bilimsel katkısı: **Hangi model + hangi yöntem kombinasyonu Türkçe
 ## 2. Mevcut Durum ve Takvim
 
 - Literatür taraması raporu tamamlandı (yöntemler aşağıda özetlendi).
-- Veri setlerini indiren betik hazır: `veri_seti_indirici/indir.py`.
+- Veri setlerini indiren betik hazır: `indir.py` (proje kökünde; veriler `veri_setleri/` altına iner).
 - Basit bir pilot arayüz hazır: `pilot_app/` (tek model, CoT benzeri tek prompt, cevap karşılaştırma, toplu test). **Bu kod temel alınacak ve genişletilecek; sıfırdan yazılmayacak.**
+- **Güncel not (Ekim 2026):** `pilot_app/` klasörü hiçbir yerde bulunamadı; `cozucu/cevap.py`, `model_client.py`, `veri.py` ve arayüz bu belgedeki kurallara göre sıfırdan yazıldı (M0). Uygulanan planın ötesindeki değişiklikler (v2 zorluk seti, prompt v2, tuzak sorular, Excel çıktısı) README'de anlatılır.
 - **Hocanın istediği: 1 hafta içinde çalışan bir pilot.** Kapsam Bölüm 4'te tanımlı. Pilot dışındaki işler Bölüm 13'te.
 
 ---
@@ -73,7 +74,7 @@ Pilot sonrası denenecek ek modeller: `MiMo-7B-RL` (Xiaomi, matematiğe özel), 
 
 ## 5. Veri Setleri
 
-Veri setleri `veri_seti_indirici/veri_setleri/<klasör>/` altına orijinal formatlarında (parquet/json/jsonl) iner.
+Veri setleri `veri_setleri/<klasör>/` altına orijinal formatlarında (parquet/json/jsonl) iner.
 
 ### Pilotta kullanılacaklar
 
@@ -237,9 +238,8 @@ Mevcut `pilot_app/cevap.py` kullanılır ve **testleri korunur**:
 proje/
 ├── CLAUDE.md
 ├── requirements.txt
-├── veri_seti_indirici/          # MEVCUT — dokunma
-│   ├── indir.py
-│   └── veri_setleri/
+├── indir.py                     # MEVCUT — dokunma (veri indirici, kökte)
+├── veri_setleri/                # indirilen veriler (git'e girmez)
 ├── data/
 │   ├── uret_sorular.py          # fonksiyon/denklem soruları üretici (SymPy)
 │   ├── pilot_seti_olustur.py    # 50 gsm + 50 üretilen → pilot_test.jsonl
@@ -282,6 +282,7 @@ proje/
 - `pilot_app/test_cevap.py` → `tests/` altına; tümü geçmeye devam etmeli.
 - `pilot_app/app.py` → `app/streamlit_app.py` olarak genişletilir.
 - Taşıma bittiğinde `pilot_app/` silinebilir (kullanıcıya sor).
+- Not: `pilot_app/` mevcut olmadığı için taşıma yerine bu kurallara göre yeniden yazım yapıldı.
 
 ### 9.2 Ortak çözücü arayüzü
 Her yöntem modülü şu fonksiyonu sağlar:
@@ -370,7 +371,7 @@ Mevcut `pilot_app/app.py` üzerine:
 
 ## 14. Claude Code İçin Çalışma Talimatı
 
-1. **Önce keşfet:** Proje klasörünü listele; `pilot_app/` ve `veri_seti_indirici/` içeriğini oku. `veri_setleri/gsm8k_tr_v02` indirilmişse dosya adını ve sütunlarını kontrol et; indirilmemişse kullanıcıya `python veri_seti_indirici/indir.py gsm8k_tr_v02` komutunu öner.
+1. **Önce keşfet:** Proje klasörünü listele; `cozucu/` ve `indir.py` içeriğini oku. `veri_setleri/gsm8k_tr_v02` indirilmişse dosya adını ve sütunlarını kontrol et; indirilmemişse kullanıcıya `python indir.py gsm8k_tr_v02` komutunu öner.
 2. **Plan çıkar:** Aşağıdaki kilometre taşlarını temel alan; dosya bazında yapılacakları, her adımın **doğrulama kriterini** ve tahmini süresini içeren bir plan yaz. Belirsiz noktaları **soru olarak** listele. Kullanıcı onaylamadan kod yazma.
 3. **Uygula:** Kilometre taşlarını sırayla uygula. Her birinin sonunda testleri çalıştır, sonucu ve kullanıcının yapması gerekenleri (ör. `ollama pull ...`) kısaca bildir.
 4. **Gerçek model gerektiren adımlarda** (deney koşturma gibi) komutu hazırla ve kullanıcıdan çalıştırmasını iste; uzun süreli deneyleri kendin başlatma.
