@@ -204,6 +204,20 @@ python -m eval.calistir --model hepsi --yontem hepsi --veri data\ana_set.jsonl -
 python -m eval.analiz --sonuclar results\ana
 ```
 
+**Parça parça çalıştırma (önerilen).** Tam deney 50 saati bulduğu için `eval/partlar.py` işi
+21 numaralı parçaya böler (3 aşama × 7 parça; her parça 1,5–4,5 saat). Önce cot ve pal_dogrulama,
+sonra hızlı yöntemler, en son yavaş olan cot_sc çalışır; aşamalar hücre başına 50 → 100 → tüm soru:
+
+```powershell
+python -m eval.partlar                        # liste: hangi parça bitti, ne kadar kaldı
+python -m eval.partlar sonraki                # bitmemiş ilk parçayı çalıştır
+python -m eval.partlar sonraki --dakika 120   # en fazla 2 saat çalış, sonra dur
+python -m eval.partlar 4                      # belirli bir parçayı çalıştır
+```
+
+Kesinti sorun değildir; aynı komut kaldığı yerden devam eder. Süre tahminleri önce pilot
+deneyden, deney ilerledikçe ölçülen sürelerden hesaplanır. `eval.calistir` de `--dakika` alır.
+
 Analiz ana sette ek olarak `konu_zorluk.csv` / `konu_zorluk.png` (hangi model hangi konuda ve hangi
 zorlukta takılıyor) üretir; grafik ve Excel'deki zorluk adları Kolay / Orta / Zor olarak gösterilir.
 Excel dosyasında **Konu × Zorluk** sayfası vardır. Web arayüzünde test setinden soru getirirken

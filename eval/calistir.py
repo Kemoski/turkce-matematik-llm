@@ -19,6 +19,7 @@ import random
 import os
 import re
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -138,10 +139,12 @@ def yontemleri_coz(secim: str) -> list[str]:
 
 
 def calistir(modeller: list[str], yontemler: list[str], ornekler: list[dict], cikti: Path,
-             etiket_eki: str = "") -> int:
+             etiket_eki: str = "", son_zaman: float | None = None) -> int:
     """
     Matrisi çalıştırır; yazılan yeni kayıt sayısını döndürür. etiket_eki kayıtlardaki model
-    adına eklenir (ör. düşünme modu); çağrı gerçek model adıyla yapılır.
+    adına eklenir (ör. düşünme modu); çağrı gerçek model adıyla yapılır. son_zaman
+    (time.monotonic() değeri) verilirse bu ana gelindiğinde yeni soruya başlanmaz; kalan sorular
+    aynı komut tekrar çalıştırılınca devam eder.
     """
     cikti = Path(cikti)
     cikti.mkdir(parents=True, exist_ok=True)
@@ -160,6 +163,9 @@ def calistir(modeller: list[str], yontemler: list[str], ornekler: list[dict], ci
             ardisik_hata = 0
             with open(yol, "a", encoding="utf-8", newline="\n") as dosya:
                 for ornek in tqdm(kalan, desc=f"{etiket} / {yontem}", unit="soru"):
+                    if son_zaman is not None and time.monotonic() >= son_zaman:
+                        print("\nSüre sınırına ulaşıldı; deney durduruldu. Aynı komutla kaldığı yerden devam eder.")
+                        return yazilan
                     try:
                         sonuc = YONTEMLER[yontem](model, ornek["soru"], ornek)
                     except Exception as e:  # beklenmeyen hata da deneyi durdurmaz
@@ -199,6 +205,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--hucre", type=int, default=None,
                     help="her (tür, zorluk) hücresinden en fazla N soru (ana sette dengeli alt küme)")
     ap.add_argument("--cikti", type=Path, default=SONUC_KLASORU, help="sonuç klasörü")
+    ap.add_argument("--dakika", type=float, default=None,
+                    help="en fazla bu kadar dakika çalış, sonra dur (kaldığı yerden devam edilebilir)")
     ap.add_argument("--dusunme", action="store_true",
                     help="modelin düşünme (thinking) modunu aç; kayıtlarda model adı ' +dusunme' ekiyle tutulur")
     ap.add_argument("--on-kontrol-kapali", action="store_true",
@@ -218,8 +226,9 @@ def main(argv: list[str] | None = None) -> int:
     if not modeller:
         sys.exit("Çalıştırılacak model yok (pilot modelleri kurulu değil mi? 'ollama list').")
     print(f"{len(modeller)} model × {len(yontemler)} yöntem × {len(ornekler)} soru")
+    son_zaman = time.monotonic() + args.dakika * 60 if args.dakika else None
     yazilan = calistir(modeller, yontemler, ornekler, args.cikti,
-                       etiket_eki=DUSUNME_ETIKETI if args.dusunme else "")
+                       etiket_eki=DUSUNME_ETIKETI if args.dusunme else "", son_zaman=son_zaman)
     print(f"{yazilan} yeni kayıt yazıldı → {args.cikti}")
     return yazilan
 
