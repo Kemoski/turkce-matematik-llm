@@ -11,6 +11,15 @@ en sonda yavaş olan cot_sc. Her aşama hücre başına soru sayısını artır�
     python -m eval.partlar 3                   # 3. parçayı çalıştırır
     python -m eval.partlar sonraki --dakika 120   # en fazla 2 saat çalış, sonra dur
 
+İki bilgisayarda bölüşmek için her parça tek modelden oluşur; herkes kendi modellerini seçer:
+
+    python -m eval.partlar sonraki --model qwen3.5:4b,gemma4:e4b    # 1. bilgisayar
+    python -m eval.partlar sonraki --model qwen3.5:9b               # 2. bilgisayar
+
+Sonuçlar birleştirilirken iki bilgisayarın results/ana/*.jsonl dosyaları tek klasöre kopyalanır
+(dosya adlarında model adı olduğu için çakışmaz). Her kayıtta soru setinin parmak izi
+(veri_ozeti) saklanır; farklı setlerle yapılmış kayıtlar varsa liste uyarı verir.
+
 Kesinti sorun değildir: aynı komut tekrar çalıştırılınca kaldığı yerden devam eder (bitmiş
 sorular atlanır). Sonuçlar varsayılan olarak results/ana klasörüne yazılır.
 """
@@ -21,18 +30,20 @@ from pathlib import Path
 
 from cozucu.ayarlar import ANA_SET, PILOT_MODELLERI, SONUC_KLASORU
 from cozucu.veri import jsonl_oku
-from eval.calistir import calistir, hucre_basina, tamamlananlar
+from eval.calistir import calistir, hucre_basina, tamamlananlar, veri_ozeti
 
 VARSAYILAN_CIKTI = SONUC_KLASORU / "ana"
 Q4, GEMMA, Q9 = "qwen3.5:4b", "gemma4:e4b", "qwen3.5:9b"
 HUCRE_ASAMALARI = [(50, "1. aşama (hücre başına 50 soru)"), (100, "2. aşama (hücre başına 100 soru)"),
                    (None, "3. aşama (setin tamamı)")]
-# Bir aşama içindeki parçalar: (modeller, yöntemler)
+# Bir aşama içindeki parçalar: (modeller, yöntemler). Her parça tek model: iki kişi bölüşebilir.
 ASAMA_PARCALARI = [
     ([Q4], ["cot", "pal_dogrulama"]),
     ([GEMMA], ["cot", "pal_dogrulama"]),
     ([Q9], ["cot", "pal_dogrulama"]),
-    ([Q4, GEMMA, Q9], ["zero_shot", "pal"]),
+    ([Q4], ["zero_shot", "pal"]),
+    ([GEMMA], ["zero_shot", "pal"]),
+    ([Q9], ["zero_shot", "pal"]),
     ([Q4], ["cot_sc"]),
     ([GEMMA], ["cot_sc"]),
     ([Q9], ["cot_sc"]),
@@ -115,6 +126,21 @@ def tablo(veri: Path, cikti: Path) -> list[tuple[dict, dict]]:
     return [(p, durum(p, artis[p["hucre"]], yapilan, sureler)) for p in parcalar()]
 
 
+def set_surumleri(cikti: Path) -> dict[str, int]:
+    """Sonuç klasöründeki kayıtların hangi soru seti parmak iziyle yapıldığı (iz → kayıt sayısı)."""
+    say: dict[str, int] = {}
+    for dosya in Path(cikti).glob("*.jsonl"):
+        for k in jsonl_oku(dosya):
+            iz = (k.get("ayarlar") or {}).get("veri_ozeti")
+            if iz:
+                say[iz] = say.get(iz, 0) + 1
+    return say
+
+
+def model_suz(satirlar: list[tuple[dict, dict]], modeller: list[str] | None) -> list[tuple[dict, dict]]:
+    return satirlar if not modeller else [(p, d) for p, d in satirlar if set(p["modeller"]) <= set(modeller)]
+
+
 def tabloyu_yazdir(satirlar: list[tuple[dict, dict]]) -> None:
     asama = None
     for p, d in satirlar:
@@ -123,7 +149,7 @@ def tabloyu_yazdir(satirlar: list[tuple[dict, dict]]) -> None:
             print(f"\n{asama}")
             print(f"  (bu aşamada yeni {d['soru']} soru)")
             print(f"  {'No':>3}  {'Model':<34} {'Yöntem':<24} {'Biten':>11}  {'Kalan süre':>11}  Durum")
-        modeller = ", ".join(p["modeller"]) if len(p["modeller"]) < 3 else "3 model"
+        modeller = ", ".join(p["modeller"])
         yuzde = 100 * d["biten"] / d["toplam"] if d["toplam"] else 0
         durum_metni = "✓ bitti" if d["kalan"] == 0 and d["toplam"] else ("devam ediyor" if d["biten"] else "")
         print(f"  {p['no']:>3}  {modeller:<34} {', '.join(p['yontemler']):<24} "
@@ -140,12 +166,22 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--veri", type=Path, default=ANA_SET)
     ap.add_argument("--cikti", type=Path, default=VARSAYILAN_CIKTI)
     ap.add_argument("--dakika", type=float, default=None, help="en fazla bu kadar dakika çalış")
+    ap.add_argument("--model", default=None,
+                    help="yalnızca bu modellerin parçaları (virgüllü); iki bilgisayarda bölüşmek için")
     args = ap.parse_args(argv)
     if not args.veri.exists():
         sys.exit(f"Veri seti yok: {args.veri}. Önce: python -m data.ana_set_olustur")
 
-    satirlar = tablo(args.veri, args.cikti)
+    modeller = [m.strip() for m in args.model.split(",")] if args.model else None
+    satirlar = model_suz(tablo(args.veri, args.cikti), modeller)
+    iz = veri_ozeti(args.veri)
+    surumler = set_surumleri(args.cikti) if args.cikti.exists() else {}
+    farkli = {k: v for k, v in surumler.items() if k != iz}
+    if farkli:
+        print(f"UYARI: {args.cikti} içinde şu anki setten ({iz}) farklı bir setle yapılmış kayıtlar var: "
+              f"{farkli}. Bilgisayarlar aynı ana_set.jsonl dosyasını kullanmalı.")
     if args.parca is None:
+        print(f"Soru seti: {args.veri.name} (parmak izi {iz})" + (f" · süzgeç: {', '.join(modeller)}" if modeller else ""))
         tabloyu_yazdir(satirlar)
         print("\nÇalıştırmak için: python -m eval.partlar sonraki   (ya da parça numarası)")
         return 0
@@ -157,8 +193,8 @@ def main(argv: list[str] | None = None) -> int:
         parca, d = bekleyen[0]
     else:
         try:
-            parca, d = satirlar[int(args.parca) - 1]
-        except (ValueError, IndexError):
+            parca, d = next((p, d) for p, d in satirlar if p["no"] == int(args.parca))
+        except (ValueError, StopIteration):
             sys.exit(f"Geçersiz parça: {args.parca} (1–{len(satirlar)} ya da 'sonraki')")
     eksik = [m for m in parca["modeller"] if m not in PILOT_MODELLERI]
     if eksik:
@@ -169,7 +205,7 @@ def main(argv: list[str] | None = None) -> int:
           f"tahmini {sure_metni(d['kalan_sn'])}")
     son_zaman = time.monotonic() + args.dakika * 60 if args.dakika else None
     yazilan = calistir(parca["modeller"], parca["yontemler"], secilen, args.cikti,
-                       son_zaman=son_zaman)
+                       son_zaman=son_zaman, veri=iz)
     print(f"{yazilan} yeni kayıt → {args.cikti}")
     return yazilan
 

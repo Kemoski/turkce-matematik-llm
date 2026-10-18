@@ -205,7 +205,7 @@ python -m eval.analiz --sonuclar results\ana
 ```
 
 **Parça parça çalıştırma (önerilen).** Tam deney 50 saati bulduğu için `eval/partlar.py` işi
-21 numaralı parçaya böler (3 aşama × 7 parça; her parça 1,5–4,5 saat). Önce cot ve pal_dogrulama,
+27 numaralı parçaya böler (3 aşama × 9 parça; her parça tek model, 40 dk–4,5 saat). Önce cot ve pal_dogrulama,
 sonra hızlı yöntemler, en son yavaş olan cot_sc çalışır; aşamalar hücre başına 50 → 100 → tüm soru:
 
 ```powershell
@@ -214,6 +214,21 @@ python -m eval.partlar sonraki                # bitmemiş ilk parçayı çalış
 python -m eval.partlar sonraki --dakika 120   # en fazla 2 saat çalış, sonra dur
 python -m eval.partlar 4                      # belirli bir parçayı çalıştır
 ```
+
+**İki bilgisayarda bölüşme.** Her parça tek modelden oluştuğu için iş modele göre bölünür
+(yaklaşık 27 + 24 saat; birlikte ~27 saatte biter):
+
+```powershell
+python -m eval.partlar sonraki --model qwen3.5:4b,gemma4:e4b   # 1. bilgisayar
+python -m eval.partlar sonraki --model qwen3.5:9b              # 2. bilgisayar
+```
+
+Koşullar: iki bilgisayarda **aynı** `data/ana_set.jsonl` (her kayıt setin parmak izini saklar;
+farklıysa `eval.partlar` uyarır) ve `ollama list` çıktısında aynı model kimlikleri (ID).
+Birleştirmek için 2. bilgisayarın `results/ana/*.jsonl` dosyaları 1. bilgisayarın `results/ana/`
+klasörüne kopyalanır; dosya adlarında model adı olduğundan çakışmaz. Doğruluk sonuçları
+bilgisayardan etkilenmez; **süreler** ise donanıma bağlıdır, bu yüzden süre karşılaştırması
+yalnızca aynı bilgisayarda çalışan modeller arasında yapılmalıdır.
 
 Kesinti sorun değildir; aynı komut kaldığı yerden devam eder. Süre tahminleri önce pilot
 deneyden, deney ilerledikçe ölçülen sürelerden hesaplanır. `eval.calistir` de `--dakika` alır.

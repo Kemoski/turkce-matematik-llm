@@ -24,12 +24,13 @@ def kayitlar(klasor):
 
 def test_parca_listesi_sirasi():
     p = partlar.parcalar()
-    assert len(p) == 21 and [x["no"] for x in p] == list(range(1, 22))
+    assert len(p) == 27 and [x["no"] for x in p] == list(range(1, 28))
+    assert all(len(x["modeller"]) == 1 for x in p)  # her parça tek model: kişiler bölüşebilir
     assert p[0]["modeller"] == ["qwen3.5:4b"] and p[0]["yontemler"] == ["cot", "pal_dogrulama"]
-    assert p[0]["hucre"] == 50 and p[7]["hucre"] == 100 and p[14]["hucre"] is None
+    assert p[0]["hucre"] == 50 and p[9]["hucre"] == 100 and p[18]["hucre"] is None
     # her aşamada 3 model × 5 yöntem bir kez yer alır
-    for bas in (0, 7, 14):
-        ciftler = [(m, y) for x in p[bas:bas + 7] for m in x["modeller"] for y in x["yontemler"]]
+    for bas in (0, 9, 18):
+        ciftler = [(m, y) for x in p[bas:bas + 9] for m in x["modeller"] for y in x["yontemler"]]
         assert len(ciftler) == len(set(ciftler)) == 15
 
 
@@ -42,7 +43,7 @@ def test_durum_ve_sure_tahmini(tmp_path):
     p1 = partlar.tablo(veri, cikti)[0][1]
     assert p1["soru"] == 12 and p1["toplam"] == 24 and p1["biten"] == 1 and p1["kalan"] == 23
     # küçük sette tüm sorular 1. aşamada; sonraki aşamalarda yeni soru yok, süreler çift sayılmaz
-    assert partlar.tablo(veri, cikti)[7][1]["toplam"] == 0
+    assert partlar.tablo(veri, cikti)[9][1]["toplam"] == 0
     # cot için ölçülen 20 sn, pal_dogrulama için pilot tahmini 14.6 sn
     assert p1["kalan_sn"] == 11 * 20.0 + 12 * 14.6
     assert partlar.sure_metni(0) == "—" and partlar.sure_metni(3700) == "1 sa 02 dk"
@@ -62,7 +63,7 @@ def test_liste_ve_sonraki_parca(sahte_ollama, tmp_path, capsys):
     assert partlar.main(["sonraki", *ortak]) == 24  # parça 2: gemma
     assert partlar.main(["1", *ortak]) == 0          # parça 1 zaten bitti
     # 2. aşamada hücre başına 100 soru istenir ama küçük sette hepsi 1. aşamada çözüldüğünden iş kalmaz
-    assert partlar.tablo(veri, cikti)[7][1]["kalan"] == 0
+    assert partlar.tablo(veri, cikti)[9][1]["kalan"] == 0
 
 
 def test_sure_siniri_yeni_soruya_baslamaz(sahte_ollama, tmp_path):
@@ -71,3 +72,33 @@ def test_sure_siniri_yeni_soruya_baslamaz(sahte_ollama, tmp_path):
     ornekler = jsonl_oku(veri)
     assert deney.calistir(["qwen3.5:4b"], ["cot"], ornekler, tmp_path / "s", son_zaman=0.0) == 0
     assert deney.calistir(["qwen3.5:4b"], ["cot"], ornekler, tmp_path / "s") == 12
+
+
+def test_iki_bilgisayara_bolusme_ve_set_kontrolu(sahte_ollama, tmp_path, capsys):
+    """Her kişi kendi modellerini çalıştırır; sonuç dosyaları tek klasörde birleşir."""
+    sahte_ollama.modeller += ["qwen3.5:9b"]
+    sahte_ollama.yanitla(lambda p, g: "```python\ncevap = 5\n```" if "Python programı" in p else "\\boxed{5}")
+    veri = kucuk_set(tmp_path / "ana.jsonl")
+    ali, ikbal, ortak = tmp_path / "ali", tmp_path / "ikbal", tmp_path / "ortak"
+    assert partlar.main(["sonraki", "--model", "qwen3.5:9b", "--veri", str(veri), "--cikti", str(ikbal)]) == 24
+    assert {r["model"] for r in kayitlar(ikbal)} == {"qwen3.5:9b"}
+    assert partlar.main(["sonraki", "--model", "qwen3.5:4b,gemma4:e4b", "--veri", str(veri),
+                         "--cikti", str(ali)]) == 24
+    assert {r["model"] for r in kayitlar(ali)} == {"qwen3.5:4b"}
+    iz = deney.veri_ozeti(veri)
+    assert {r["ayarlar"]["veri_ozeti"] for r in kayitlar(ali) + kayitlar(ikbal)} == {iz}
+    # birleştirme: dosyaları tek klasöre kopyala; bitenler iki kişinin toplamıdır
+    ortak.mkdir()
+    for d in list(ali.glob("*.jsonl")) + list(ikbal.glob("*.jsonl")):
+        (ortak / d.name).write_bytes(d.read_bytes())
+    durum = {p["no"]: d for p, d in partlar.tablo(veri, ortak)}
+    assert durum[1]["kalan"] == 0 and durum[3]["kalan"] == 0 and durum[2]["kalan"] == 24
+    # model süzgeci listede yalnızca o kişinin parçalarını gösterir
+    capsys.readouterr()
+    partlar.main(["--model", "qwen3.5:9b", "--veri", str(veri), "--cikti", str(ortak)])
+    cikti = capsys.readouterr().out
+    assert "qwen3.5:9b" in cikti and "gemma4:e4b" not in cikti and "UYARI" not in cikti
+    # set değişirse uyarı verir
+    veri.write_text(veri.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    partlar.main(["--veri", str(veri), "--cikti", str(ortak)])
+    assert "UYARI" in capsys.readouterr().out

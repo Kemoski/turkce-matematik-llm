@@ -14,6 +14,7 @@ Ana set (4 konu × Kolay/Orta/Zor; data/ana_set_olustur.py ile kurulur):
 --hucre N her (konu, zorluk) hücresinden ilk N soruyu alır (kılavuzdaki 1. aşama: hücre başına 50 soru).
 """
 import argparse
+import hashlib
 import json
 import random
 import os
@@ -75,7 +76,15 @@ def dogru_mu(ornek: dict, sonuc: dict) -> bool:
     return esit_mi(sonuc.get("tahmin"), ornek.get("dogru_cevap"))
 
 
-def kayit_olustur(ornek: dict, model: str, yontem: str, sonuc: dict) -> dict:
+def veri_ozeti(yol: Path) -> str | None:
+    """Soru seti dosyasının kısa parmak izi: iki bilgisayarın aynı seti kullandığı buradan anlaşılır."""
+    yol = Path(yol)
+    if not yol.is_file():
+        return None
+    return hashlib.sha256(yol.read_bytes()).hexdigest()[:12]
+
+
+def kayit_olustur(ornek: dict, model: str, yontem: str, sonuc: dict, veri: str | None = None) -> dict:
     tahmin = sonuc.get("tahmin")
     kayit = {
         "id": ornek["id"], "model": model, "yontem": yontem,
@@ -95,7 +104,7 @@ def kayit_olustur(ornek: dict, model: str, yontem: str, sonuc: dict) -> dict:
         "ayarlar": {"sicaklik": ayarlar.SICAKLIK, "cot_sc_m": COT_SC_M, "cot_sc_sicaklik": COT_SC_SICAKLIK,
                     "dusunme": ayarlar.DUSUNME, "on_kontrol": ayarlar.ON_KONTROL,
                     "pal_duzeltme": ayarlar.PAL_DUZELTME, "cot_taban_guven": ayarlar.COT_TABAN_GUVEN,
-                    "prompt_surumu": PROMPT_SURUMU},
+                    "prompt_surumu": PROMPT_SURUMU, "veri_ozeti": veri},
     })
     return kayit
 
@@ -139,7 +148,7 @@ def yontemleri_coz(secim: str) -> list[str]:
 
 
 def calistir(modeller: list[str], yontemler: list[str], ornekler: list[dict], cikti: Path,
-             etiket_eki: str = "", son_zaman: float | None = None) -> int:
+             etiket_eki: str = "", son_zaman: float | None = None, veri: str | None = None) -> int:
     """
     Matrisi çalıştırır; yazılan yeni kayıt sayısını döndürür. etiket_eki kayıtlardaki model
     adına eklenir (ör. düşünme modu); çağrı gerçek model adıyla yapılır. son_zaman
@@ -170,7 +179,7 @@ def calistir(modeller: list[str], yontemler: list[str], ornekler: list[dict], ci
                         sonuc = YONTEMLER[yontem](model, ornek["soru"], ornek)
                     except Exception as e:  # beklenmeyen hata da deneyi durdurmaz
                         sonuc = {"tahmin": None, "hata": f"{type(e).__name__}: {e}"}
-                    kayit = kayit_olustur(ornek, etiket, yontem, sonuc)
+                    kayit = kayit_olustur(ornek, etiket, yontem, sonuc, veri)
                     satir_yaz(dosya, kayit)
                     yazilan += 1
                     ardisik_hata = ardisik_hata + 1 if gecici_hata_mi(kayit) else 0
@@ -228,7 +237,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"{len(modeller)} model × {len(yontemler)} yöntem × {len(ornekler)} soru")
     son_zaman = time.monotonic() + args.dakika * 60 if args.dakika else None
     yazilan = calistir(modeller, yontemler, ornekler, args.cikti,
-                       etiket_eki=DUSUNME_ETIKETI if args.dusunme else "", son_zaman=son_zaman)
+                       etiket_eki=DUSUNME_ETIKETI if args.dusunme else "", son_zaman=son_zaman,
+                       veri=veri_ozeti(args.veri))
     print(f"{yazilan} yeni kayıt yazıldı → {args.cikti}")
     return yazilan
 
