@@ -7,7 +7,7 @@ const GUVEN = {
   yuksek: ["iyi", "Yüksek güven"], orta: ["orta", "Orta güven"], dusuk: ["kotu", "Düşük güven"],
 };
 const GRAFIK_ADLARI = {
-  zorluk_egrisi: "Zorluğa göre doğruluk", dogruluk_cubuk: "Yöntem × model doğruluk",
+  konu_zorluk: "Konu × zorluk", zorluk_egrisi: "Zorluğa göre doğruluk", dogruluk_cubuk: "Yöntem × model doğruluk",
   kirilim_alt_tur: "Soru tipine göre", kirilim_tur: "Soru türüne göre", kirilim_yazim: "Yazım biçimine göre",
   guven_dogruluk: "Güven etiketine göre", kalibrasyon: "Kalibrasyon", soru_haritasi: "Soru bazında harita",
   sure_dogruluk: "Süre – doğruluk", sure_dagilimi: "Süre dağılımı", token: "Ortalama token",
@@ -195,16 +195,35 @@ async function coz() {
   } finally { dugme.disabled = false; dur(); }
 }
 
+const TUR_ADLARI = { sozel: "Sözel", denklem: "Denklem", fonksiyon: "Fonksiyon", sayilar: "Sayılar", tuzak: "Tuzak" };
+
+// Seçilen setin zorluk seviyeleri (ana sette Kolay/Orta/Zor, v2'de 1–5) ve konuları filtrelere yüklenir
+async function veriBilgisiYukle() {
+  const veri = $("#test-veri").value;
+  try {
+    const b = await api(`/api/veri-bilgisi?veri=${veri}`);
+    $("#test-zorluk").innerHTML = `<option value="">Her zorluk</option>` +
+      b.zorluklar.map((z) => `<option value="${z.deger}">${kacis(z.ad)}</option>`).join("");
+    $("#test-tur").innerHTML = `<option value="">Her konu</option>` +
+      b.turler.map((t) => `<option value="${t}">${kacis(TUR_ADLARI[t] || t)}</option>`).join("");
+  } catch (e) {  // set henüz oluşturulmamış olabilir (ör. ana set)
+    $("#test-zorluk").innerHTML = `<option value="">Her zorluk</option>`;
+    $("#test-tur").innerHTML = `<option value="">Her konu</option>`;
+  }
+}
+
 async function testSorusuGetir() {
   const veri = $("#test-veri").value;
   const zorluk = $("#test-zorluk").value;
+  const tur = $("#test-tur").value;
   try {
-    const q = await api(`/api/test-sorusu?veri=${veri}${zorluk ? `&zorluk=${zorluk}` : ""}`);
+    const q = await api(`/api/test-sorusu?veri=${veri}${zorluk ? `&zorluk=${zorluk}` : ""}${tur ? `&tur=${tur}` : ""}`);
     durum.testOrnegi = q;
     $("#soru").value = q.soru;
     const bilgi = $("#soru-bilgi");
     bilgi.classList.remove("gizli");
-    bilgi.innerHTML = `<b>${kacis(q.id)}</b> · ${kacis(q.alt_tur || q.tur)}${q.zorluk ? ` · zorluk ${q.zorluk}` : ""} · ${kacis(q.yazim)}`
+    const zorlukMetni = q.zorluk_etiket ? ` · ${kacis(q.zorluk_etiket)}` : (q.zorluk ? ` · zorluk ${q.zorluk}` : "");
+    bilgi.innerHTML = `<b>${kacis(q.id)}</b> · ${kacis(TUR_ADLARI[q.alt_tur || q.tur] || q.alt_tur || q.tur)}${zorlukMetni} · ${kacis(q.yazim)}`
       + ` · doğru cevap çözümden sonra gösterilir`;
   } catch (e) { alert(e.message); }
 }
@@ -246,12 +265,13 @@ function isiRengi(yuzde) {
 function zorlukTablosu(model_ozeti) {
   if (!model_ozeti.length) return "";
   const zorluklar = [...new Set(model_ozeti.map((r) => r.zorluk))].sort();
+  const zAdi = (z) => (model_ozeti.find((r) => r.zorluk === z && r.zorluk_etiket) || {}).zorluk_etiket || `Zorluk ${z}`;
   const anahtar = (r) => `${r.model}|${r.yontem}`;
   const satirlar = [...new Set(model_ozeti.map(anahtar))];
   const bul = (k, z) => model_ozeti.find((r) => anahtar(r) === k && r.zorluk === z);
   return `<div class="panel"><h2>Zorluk seviyesine göre doğruluk</h2>
     <p class="soluk" style="margin-top:-6px;font-size:13px">Hücre: doğruluk % (doğru/soru sayısı · toplam süre). 1 = en kolay, 5 = en zor.</p>
-    <div class="tablo-kutu"><table><tr><th>Model</th><th>Yöntem</th>${zorluklar.map((z) => `<th class="sayi">Zorluk ${z}</th>`).join("")}</tr>
+    <div class="tablo-kutu"><table><tr><th>Model</th><th>Yöntem</th>${zorluklar.map((z) => `<th class="sayi">${kacis(zAdi(z))}</th>`).join("")}</tr>
     ${satirlar.map((k) => { const [m, y] = k.split("|"); return `<tr><td>${kacis(m)}</td><td>${kacis(y)}</td>${zorluklar.map((z) => {
       const r = bul(k, z); return r ? `<td class="isi" style="${isiRengi(r.dogruluk)}" title="${r.dogru}/${r.n} doğru · ${r.toplam_sure_dk} dk">${r.dogruluk}%<br><small>${r.dogru}/${r.n} · ${r.toplam_sure_dk} dk</small></td>` : "<td>—</td>";
     }).join("")}</tr>`; }).join("")}</table></div></div>`;
@@ -260,10 +280,11 @@ function soruGezgini(matris) {
   if (!matris.length) return "";
   const dogruSutunlari = Object.keys(matris[0]).filter((c) => c.endsWith(" doğru"));
   const zorluklar = [...new Set(matris.map((r) => r.zorluk).filter((z) => z != null))].sort();
-  const tipler = [...new Set(matris.map((r) => r.alt_tur).filter(Boolean))].sort();
+  const tipler = [...new Set(matris.map((r) => r.alt_tur ?? r.tur).filter(Boolean))].sort();
+  const zAdi = (z) => (matris.find((r) => r.zorluk === z && r.zorluk_etiket) || {}).zorluk_etiket || z;
   return `<div class="panel"><h2>Soru gezgini</h2>
     <p class="soluk" style="margin-top:-6px;font-size:13px">Her satır bir soru; ✓ doğru, ✗ yanlış. "Çözen" kaç model/yöntemin doğru bildiğidir.</p>
-    <div class="filtreler"><select id="g-zorluk"><option value="">Her zorluk</option>${zorluklar.map((z) => `<option>${z}</option>`).join("")}</select>
+    <div class="filtreler"><select id="g-zorluk"><option value="">Her zorluk</option>${zorluklar.map((z) => `<option value="${z}">${kacis(zAdi(z))}</option>`).join("")}</select>
     <select id="g-tip"><option value="">Her tip</option>${tipler.map((t) => `<option>${kacis(t)}</option>`).join("")}</select></div>
     <div class="tablo-kutu" id="g-tablo"></div></div>`;
   // tablo, filtre olaylarıyla soruGezginiCiz tarafından doldurulur
@@ -271,10 +292,10 @@ function soruGezgini(matris) {
 function soruGezginiCiz(matris) {
   const z = $("#g-zorluk")?.value, t = $("#g-tip")?.value;
   const dogruSutunlari = Object.keys(matris[0]).filter((c) => c.endsWith(" doğru"));
-  const satirlar = matris.filter((r) => (!z || String(r.zorluk) === z) && (!t || r.alt_tur === t));
+  const satirlar = matris.filter((r) => (!z || String(r.zorluk) === z) && (!t || (r.alt_tur ?? r.tur) === t));
   $("#g-tablo").innerHTML = `<table><tr><th>ID</th><th>Zorluk</th><th>Tip</th><th>Soru</th><th class="sayi">Doğru cevap</th>${
     dogruSutunlari.map((c) => `<th>${kacis(c.replace(" doğru", ""))}</th>`).join("")}<th class="sayi">Çözen</th></tr>${
-    satirlar.map((r) => `<tr><td>${kacis(r.id)}</td><td>${r.zorluk ?? "—"}</td><td>${kacis(r.alt_tur ?? "")}</td>
+    satirlar.map((r) => `<tr><td>${kacis(r.id)}</td><td>${kacis(r.zorluk_etiket ?? r.zorluk ?? "—")}</td><td>${kacis(r.alt_tur ?? r.tur ?? "")}</td>
       <td class="soru-metni">${kacis(r.soru)}</td><td class="sayi">${sayi(r.dogru_cevap)}</td>${
       dogruSutunlari.map((c) => r[c] === 1 ? `<td class="isaret-iyi">✓</td>` : r[c] === 0 ? `<td class="isaret-kotu">✗</td>` : "<td>—</td>").join("")
       }<td class="sayi">${r["çözen_sayısı"] ?? ""}</td></tr>`).join("")}</table>`;
@@ -347,7 +368,9 @@ $("#sicaklik").addEventListener("input", (e) => { $("#sicaklik-deger").textConte
 $("#coz-dugme").addEventListener("click", coz);
 $("#soru").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) coz(); });
 $("#test-getir").addEventListener("click", testSorusuGetir);
+$("#test-veri").addEventListener("change", veriBilgisiYukle);
 $("#k-dugme").addEventListener("click", karsilastir);
 $("#s-yenile").addEventListener("click", sonuclariYukle);
 $("#s-klasor").addEventListener("change", sonuclariYukle);
 baslat();
+veriBilgisiYukle();

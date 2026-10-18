@@ -5,3 +5,8 @@ __pycache__/
 .pytest_cache/
 .venv/
 venv/
+etiketleme/
+# Ana set çıktıları (taslak): set dondurulunca depoya eklenecek
+data/ana_set.jsonl
+data/ana_set_secim.csv
+data/ana_set_ceviri_bekleyen.csv

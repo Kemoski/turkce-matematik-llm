@@ -1,0 +1,637 @@
+// Bitirme projesi raporu — Selçuk Üniversitesi Teknoloji Fakültesi Bilgisayar Mühendisliği
+// "Proje Raporu Yazım Kılavuzu" (2023) kurallarına göre.
+//   cd docs/teslim && node rapor_olustur.js
+// Önce şekiller: python docs/rapor/sekiller_olustur.py && python docs/teslim/akis_semasi.py
+const fs = require("fs");
+const path = require("path");
+const {
+  Document, Packer, Paragraph, TextRun, AlignmentType, Table, TableRow, TableCell, WidthType,
+  BorderStyle, LevelFormat, Header, Footer, PageNumber, NumberFormat, TableOfContents, ImageRun,
+  TabStopType, VerticalAlign, HeadingLevel,
+} = require("docx");
+
+// ---------- Kılavuz sabitleri ----------
+const FONT = "Times New Roman";
+const PUNTO = 24;          // 12 pt (yarım punto)
+const KUCUK = 20;          // 10 pt: şekil/çizelge açıklaması, çizelge içi, özet/abstract
+const SATIR_15 = 360;      // 1.5 satır aralığı
+const SATIR_10 = 240;      // 1.0 satır aralığı
+const GIRINTI = 709;       // 1.25 cm paragraf girintisi
+const SOL = 1984, SAG = 1417, UST = 1417, ALT = 1417;   // 3.5 cm / 2.5 cm
+const GENISLIK = 11906 - SOL - SAG;                     // 8505 DXA metin genişliği
+const SEKIL_DIR = path.join(__dirname, "sekiller");
+const RAPOR_SEKIL_DIR = path.join(__dirname, "..", "rapor", "sekiller");
+
+// ---------- Proje bilgileri ----------
+const BASLIK = "YEREL BÜYÜK DİL MODELLERİ İLE TÜRKÇE MATEMATİK SORULARININ ÇÖZÜMÜ VE CEVAP DOĞRULAMA SİSTEMİ";
+const BASLIK_EN = "SOLVING TURKISH MATHEMATICS QUESTIONS WITH LOCAL LARGE LANGUAGE MODELS AND AN ANSWER VERIFICATION SYSTEM";
+const OGRENCILER = [["Ali Kemal", "AKDENİZ", "233301065"], ["İkbal", "GÖKÇE", "233301038"]];
+const OGRENCI_ADLARI = OGRENCILER.map(([a, s]) => `${a} ${s}`);
+const DANISMAN = "Unvanı Adı SOYADI";
+const AY_YIL = "EKİM-2026";
+const SAYFA_SAYISI = process.env.SAYFA_SAYISI || "…";
+const BASLIK_KUCUK = "Yerel Büyük Dil Modelleri ile Türkçe Matematik Sorularının Çözümü ve Cevap Doğrulama Sistemi";
+
+// ---------- Metin yardımcıları ----------
+// **kalın**, ~italik~ işaretlemesi
+function runs(metin, ek = {}) {
+  return String(metin).split(/(\*\*[^*]+\*\*|~[^~]+~)/).filter(Boolean).map((p) => {
+    if (p.startsWith("**")) return new TextRun({ text: p.slice(2, -2), bold: true, font: FONT, ...ek });
+    if (p.startsWith("~")) return new TextRun({ text: p.slice(1, -1), italics: true, font: FONT, ...ek });
+    return new TextRun({ text: p, font: FONT, ...ek });
+  });
+}
+const bos = (satir = SATIR_15) => new Paragraph({ children: [], spacing: { line: satir, before: 0, after: 0 } });
+
+const govde = [];  // ana metin (Bölüm 1 → Özgeçmiş)
+let bolum = 0, sekilNo = 0, cizelgeNo = 0, denklemNo = 0, listeNo = 0, altBolum = 0, ucuncu = 0;
+
+function P(...metinler) {
+  metinler.forEach((m) => govde.push(new Paragraph({
+    children: runs(m), alignment: AlignmentType.JUSTIFIED,
+    spacing: { line: SATIR_15, before: 0, after: 0 }, indent: { firstLine: GIRINTI },
+  })));
+}
+function H1(metin) {  // birinci derece: büyük harf, sayfa başı
+  bolum += 1; sekilNo = 0; cizelgeNo = 0; denklemNo = 0; altBolum = 0; ucuncu = 0;
+  govde.push(new Paragraph({ heading: HeadingLevel.HEADING_1, pageBreakBefore: govde.length > 0,
+    children: [new TextRun({ text: `${bolum}. ${metin}` })] }));
+}
+function H1_NUMARASIZ(metin) {  // KAYNAKLAR, EKLER, ÖZGEÇMİŞ
+  govde.push(new Paragraph({ heading: HeadingLevel.HEADING_1, pageBreakBefore: true, children: [new TextRun({ text: metin })] }));
+}
+function H2(metin) {  // ikinci derece: her kelimenin ilk harfi büyük
+  altBolum += 1; ucuncu = 0;
+  govde.push(new Paragraph({ heading: HeadingLevel.HEADING_2, children: [new TextRun({ text: `${bolum}.${altBolum}. ${metin}` })] }));
+}
+function H3(metin) {  // üçüncü derece: yalnız ilk kelimenin ilk harfi büyük
+  ucuncu += 1;
+  govde.push(new Paragraph({ heading: HeadingLevel.HEADING_3, children: [new TextRun({ text: `${bolum}.${altBolum}.${ucuncu}. ${metin}` })] }));
+}
+function MADDE(liste) {
+  liste.forEach((m) => govde.push(new Paragraph({ children: runs(m), alignment: AlignmentType.JUSTIFIED,
+    numbering: { reference: "madde", level: 0 }, spacing: { line: SATIR_15, before: 0, after: 0 } })));
+}
+function SIRALI(liste) {
+  listeNo += 1;
+  liste.forEach((m) => govde.push(new Paragraph({ children: runs(m), alignment: AlignmentType.JUSTIFIED,
+    numbering: { reference: "sira", level: 0, instance: listeNo }, spacing: { line: SATIR_15, before: 0, after: 0 } })));
+}
+// Denklem: sola dayalı, numara sağa dayalı parantez içinde; önce ve sonra 1.5 satır boşluk
+function DENKLEM(ifade) {
+  denklemNo += 1;
+  govde.push(bos());
+  govde.push(new Paragraph({ tabStops: [{ type: TabStopType.RIGHT, position: GENISLIK }],
+    spacing: { line: SATIR_15, before: 0, after: 0 },
+    children: [...runs(ifade), new TextRun({ text: `\t(${bolum}.${denklemNo})`, font: FONT })] }));
+  govde.push(bos());
+}
+function aciklama(tur, no, metin) {  // 10 pt, 1.0 satır, ortalı, sonda nokta yok
+  return new Paragraph({ alignment: AlignmentType.CENTER, spacing: { line: SATIR_10, before: 0, after: 0 }, keepNext: tur === "Çizelge",
+    children: [new TextRun({ text: `${tur} ${bolum}.${no}. `, bold: true, font: FONT, size: KUCUK }),
+      new TextRun({ text: metin, font: FONT, size: KUCUK })] });
+}
+// Çizelge: açıklama üstte; açıklamadan önce ve çizelgeden sonra 1.5 satır boşluk; içerik 10 pt, 1.0 satır
+function CIZELGE(metin, basliklar, satirlar, oranlar, dipnot) {
+  cizelgeNo += 1;
+  const toplam = oranlar.reduce((a, b) => a + b, 0);
+  const g = oranlar.map((o) => Math.floor((GENISLIK * o) / toplam));
+  g[g.length - 1] += GENISLIK - g.reduce((a, b) => a + b, 0);
+  const kenar = { style: BorderStyle.SINGLE, size: 4, color: "000000" };
+  const hucre = (m, i, baslik) => new TableCell({
+    width: { size: g[i], type: WidthType.DXA }, verticalAlign: VerticalAlign.CENTER,
+    borders: { top: kenar, left: kenar, bottom: kenar, right: kenar }, margins: { top: 40, bottom: 40, left: 80, right: 80 },
+    children: String(m).split("\n").map((s) => new Paragraph({ spacing: { line: SATIR_10, before: 0, after: 0 },
+      alignment: baslik ? AlignmentType.CENTER : AlignmentType.LEFT, children: runs(s, { size: KUCUK, bold: baslik || undefined }) })),
+  });
+  govde.push(bos());
+  govde.push(aciklama("Çizelge", cizelgeNo, metin));
+  govde.push(new Table({ alignment: AlignmentType.CENTER, width: { size: GENISLIK, type: WidthType.DXA }, columnWidths: g,
+    rows: [new TableRow({ tableHeader: true, children: basliklar.map((b, i) => hucre(b, i, true)) }),
+      ...satirlar.map((s) => new TableRow({ cantSplit: true, children: s.map((m, i) => hucre(m, i, false)) }))] }));
+  if (dipnot) govde.push(new Paragraph({ spacing: { line: SATIR_10, before: 0, after: 0 }, children: runs(dipnot, { size: KUCUK }) }));
+  govde.push(bos());
+}
+function pngBoyutu(yol) { const b = fs.readFileSync(yol); return [b.readUInt32BE(16), b.readUInt32BE(20)]; }
+// Şekil: önce 1.5 satır boşluk; şekil ile açıklama arasında 1.0 satır; açıklamadan sonra 1.5 satır
+function SEKIL(yol, metin, genislikPx = 560) {
+  if (!fs.existsSync(yol)) throw new Error(`Şekil yok: ${yol}`);
+  sekilNo += 1;
+  const [w, h] = pngBoyutu(yol);
+  govde.push(bos());
+  govde.push(new Paragraph({ alignment: AlignmentType.CENTER, keepNext: true, spacing: { line: SATIR_10, before: 0, after: 0 },
+    children: [new ImageRun({ type: "png", data: fs.readFileSync(yol), transformation: { width: genislikPx, height: Math.round(genislikPx * h / w) } })] }));
+  govde.push(new Paragraph({ children: [], keepNext: true, spacing: { line: SATIR_10, before: 0, after: 0 } }));
+  govde.push(aciklama("Şekil", sekilNo, metin));
+  govde.push(bos());
+}
+function KOD(metin, yazi = FONT, boyut = KUCUK) {  // ekler için 10 pt, 1.0 satır
+  metin.replace(/^\n/, "").replace(/\s+$/, "").split("\n").forEach((s) => govde.push(new Paragraph({
+    spacing: { line: SATIR_10, before: 0, after: 0 }, indent: { left: 284 },
+    children: [new TextRun({ text: s || " ", font: yazi, size: boyut })] })));
+}
+
+// ======================================================================
+// ÖZEL SAYFALAR
+// ======================================================================
+const ozelBaslik = (m) => new Paragraph({ style: "OzelBaslik", children: [new TextRun({ text: m })] });
+const ortali = (m, ek = {}, satir = SATIR_10, after = 0) => new Paragraph({ alignment: AlignmentType.CENTER,
+  spacing: { line: satir, before: 0, after }, children: runs(m, ek) });
+
+// Dış kapak (Ek-1)
+const kenarK = { style: BorderStyle.SINGLE, size: 6, color: "000000" };
+const logo = fs.readFileSync(path.join(__dirname, "selcuk_tf_logo.png"));
+const kapakKutusu = () => new Table({ alignment: AlignmentType.CENTER, width: { size: GENISLIK, type: WidthType.DXA }, columnWidths: [GENISLIK],
+  rows: [new TableRow({ children: [new TableCell({ width: { size: GENISLIK, type: WidthType.DXA },
+    borders: { top: kenarK, left: kenarK, bottom: kenarK, right: kenarK }, margins: { top: 400, bottom: 400, left: 300, right: 300 },
+    children: [ortali(BASLIK, { bold: true }, SATIR_15, 480),
+      ...OGRENCI_ADLARI.map((a) => ortali(a, { bold: true }, SATIR_15)), bos(), ortali("BİTİRME PROJESİ", { bold: true }, SATIR_15)] })] })] });
+const disKapak = [
+  new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 240 }, children: [new ImageRun({ type: "png", data: logo, transformation: { width: 200, height: 105 } })] }),
+  ...["T.C.", "SELÇUK ÜNİVERSİTESİ", "TEKNOLOJİ FAKÜLTESİ", "BİLGİSAYAR MÜHENDİSLİĞİ BÖLÜMÜ"].map((m) => ortali(m, { bold: true }, SATIR_15)),
+  bos(), bos(), kapakKutusu(), bos(), bos(), bos(),
+  ortali(AY_YIL, { bold: true }, SATIR_15), ortali("KONYA", { bold: true }, SATIR_15), bos(), bos(),
+  ortali("Her Hakkı Saklıdır", {}, SATIR_15),
+];
+// İç kapak: 1.5 satır, 12 pt, ortalı, büyük harf
+const icKapak = [
+  ...["T.C.", "SELÇUK ÜNİVERSİTESİ", "TEKNOLOJİ FAKÜLTESİ", "BİLGİSAYAR MÜHENDİSLİĞİ BÖLÜMÜ"].map((m) => ortali(m, { bold: true }, SATIR_15)),
+  ...Array(5).fill(0).map(() => bos()),
+  ortali(BASLIK, { bold: true }, SATIR_15), bos(), bos(),
+  ...OGRENCI_ADLARI.map((a) => ortali(a.toLocaleUpperCase("tr-TR"), { bold: true }, SATIR_15)), bos(), bos(),
+  ortali("BİTİRME PROJESİ", { bold: true }, SATIR_15), bos(),
+  ortali(`DANIŞMAN: ${DANISMAN.toLocaleUpperCase("tr-TR")}`, {}, SATIR_15),
+  ...Array(5).fill(0).map(() => bos()),
+  ortali(AY_YIL, { bold: true }, SATIR_15), ortali("KONYA", { bold: true }, SATIR_15),
+];
+// Kabul ve onay (Ek-2): 1.0 satır, 12 pt
+const onaySatiri = (rol) => [
+  new Paragraph({ spacing: { line: SATIR_10, before: 240, after: 0 }, children: runs(`**${rol}**`) }),
+  new Paragraph({ tabStops: [{ type: TabStopType.RIGHT, position: GENISLIK }], spacing: { line: SATIR_10 }, children: runs(`Unvanı Adı SOYADI\t…………………..`) }),
+];
+const onay = [
+  ortali("BİTİRME PROJESİ KABUL VE ONAYI", { bold: true }, SATIR_10, 480),
+  new Paragraph({ alignment: AlignmentType.JUSTIFIED, spacing: { line: SATIR_10, after: 480 }, indent: { firstLine: GIRINTI }, children: runs(
+    `${OGRENCI_ADLARI.join(" ve ")} tarafından hazırlanan “${BASLIK_KUCUK}” adlı bitirme proje çalışması …/…/…… tarihinde aşağıdaki jüri üyeleri tarafından oy birliği/oy çokluğu ile Selçuk Üniversitesi Teknoloji Fakültesi Bilgisayar Mühendisliği Bölümünde bitirme projesi olarak kabul edilmiştir.`) }),
+  new Paragraph({ tabStops: [{ type: TabStopType.RIGHT, position: GENISLIK }], spacing: { line: SATIR_10 }, children: runs("**Jüri Üyeleri**\t**İmza**") }),
+  ...onaySatiri("Başkan"), ...onaySatiri("Danışman"), ...onaySatiri("Üye"),
+  bos(SATIR_10), bos(SATIR_10),
+  new Paragraph({ spacing: { line: SATIR_10, before: 240 }, children: runs("Yukarıdaki sonucu onaylarım.") }),
+  ...["Prof. Dr. Şakir TAŞDEMİR", "Bilgisayar Mühendisliği", "Bölüm Başkanı"].map((m) =>
+    new Paragraph({ alignment: AlignmentType.RIGHT, spacing: { line: SATIR_10 }, children: runs(m) })),
+];
+// Proje bildirimi (Ek-3)
+const imzaBlok = () => OGRENCI_ADLARI.flatMap((a) => [
+  new Paragraph({ alignment: AlignmentType.RIGHT, spacing: { line: SATIR_10, before: 360 }, children: runs("İmza") }),
+  new Paragraph({ alignment: AlignmentType.RIGHT, spacing: { line: SATIR_10 }, children: runs(a) }),
+]);
+const bildirim = [
+  ozelBaslik("PROJE BİLDİRİMİ"),
+  new Paragraph({ alignment: AlignmentType.JUSTIFIED, spacing: { line: SATIR_10, after: 480 }, indent: { firstLine: GIRINTI }, children: runs(
+    "Bu projedeki bütün bilgilerin etik davranış ve akademik kurallar çerçevesinde elde edildiğini ve proje yazım kurallarına uygun olarak hazırlanan bu çalışmada bize ait olmayan her türlü ifade ve bilginin kaynağına eksiksiz atıf yapıldığını bildiririz.") }),
+  ortali("DECLARATION PAGE", { bold: true }, SATIR_10, 240),
+  new Paragraph({ alignment: AlignmentType.JUSTIFIED, spacing: { line: SATIR_10, after: 240 }, indent: { firstLine: GIRINTI }, children: runs(
+    "We hereby declare that all information in this document has been obtained and presented in accordance with academic rules and ethical conduct. We also declare that, as required by these rules and conduct, we have fully cited and referenced all materials and results that are not original to this work.") }),
+  ...imzaBlok(),
+  new Paragraph({ alignment: AlignmentType.RIGHT, spacing: { line: SATIR_10, before: 240 }, children: runs("Tarih: …/…/……") }),
+];
+// Özet / Abstract (Ek-4, Ek-5): 10 pt, 1.0 satır
+const OZET = "Bu çalışmada, kişisel bir bilgisayarda yerel olarak çalışan açık kaynaklı büyük dil modelleriyle Türkçe matematik sorularını çözen ve üretilen cevabın doğruluğunu modelden bağımsız yöntemlerle denetleyen bir sistem geliştirilmiştir. Üç model (qwen3.5:4b, qwen3.5:9b ve gemma4:e4b) beş çözüm yöntemiyle karşılaştırılmıştır: doğrudan cevap, düşünce zinciri, öz-tutarlılık, programla çözme ve programla çözmenin doğrulama katmanıyla birleştirilmesi. Doğrulama katmanı, modelin yazdığı kodu güvenli bir ortamda çalıştırmakta, iki bağımsız çözümün uzlaşmasını ve bulunan cevabın soruya geri konmasını kontrol etmekte ve bir güven skoru üretmektedir. 100 soruluk pilot deneyde (1,500 çözüm) düşünce zinciri yöntemi doğruluğu %24–43’ten %88–89’a çıkarmıştır. Doğrulama katmanının yüksek güven verdiği cevapların %94–96’sı, düşük güven verdiği cevapların ise %10–33’ü doğrudur. Bu sonuçlar, yöntem seçiminin model seçiminden daha etkili olduğunu ve modelden bağımsız doğrulamanın güvenilir cevapları ayırt edebildiğini göstermektedir. Pilot bulgularına göre doğrulama kuralları iyileştirilmiş, sorular beş zorluk seviyesine ayrılmış, çözülemeyen soruları tanıyan bir modül ve web arayüzü eklenmiştir.";
+const ANAHTAR = "Anahtar Kelimeler: Büyük dil modelleri, cevap doğrulama, düşünce zinciri, güven kalibrasyonu, matematiksel akıl yürütme, program destekli çözüm, Türkçe";
+const ABSTRACT = "In this study, a system that solves Turkish mathematics questions with open-source large language models running locally on a personal computer and verifies the produced answers with model-independent methods has been developed. Three models (qwen3.5:4b, qwen3.5:9b and gemma4:e4b) were compared with five solution methods: direct answering, chain of thought, self-consistency, program-aided solving and program-aided solving combined with a verification layer. The verification layer executes the code written by the model in a secure environment, checks the agreement of two independent solutions and substitutes the answer back into the question, and produces a confidence score. In the 100-question pilot experiment (1,500 solutions), chain of thought increased accuracy from 24–43% to 88–89%. Of the answers labelled high confidence by the verification layer, 94–96% were correct, while only 10–33% of low-confidence answers were correct. These results show that the choice of method matters more than the choice of model and that model-independent verification can distinguish reliable answers. Based on the pilot findings, the verification rules were improved, the questions were divided into five difficulty levels, and a module that recognises unsolvable questions and a web interface were added.";
+const KEYWORDS = "Keywords: Answer verification, chain of thought, confidence calibration, large language models, mathematical reasoning, program-aided solving, Turkish";
+function ozetSayfasi(baslik, satirlar, metin, anahtar) {
+  const k = (m, ek = {}) => ortali(m, { size: KUCUK, ...ek }, SATIR_10);
+  return [
+    ozelBaslik(baslik),
+    ...satirlar.map((s, i) => k(s, i < 2 ? { bold: true } : {})),
+    bos(SATIR_10),
+    new Paragraph({ alignment: AlignmentType.JUSTIFIED, spacing: { line: SATIR_10 }, indent: { firstLine: GIRINTI }, children: runs(metin, { size: KUCUK }) }),
+    bos(SATIR_10),
+    new Paragraph({ alignment: AlignmentType.JUSTIFIED, spacing: { line: SATIR_10 }, children: runs(`**${anahtar.split(":")[0]}:**${anahtar.split(":").slice(1).join(":")}`, { size: KUCUK }) }),
+  ];
+}
+const ozet = ozetSayfasi("ÖZET", ["BİTİRME PROJESİ", BASLIK, ...OGRENCI_ADLARI.map((a) => a.toLocaleUpperCase("tr-TR")),
+  "Selçuk Üniversitesi Teknoloji Fakültesi", "Bilgisayar Mühendisliği Bölümü", `Danışman: ${DANISMAN}`,
+  `2026, ${SAYFA_SAYISI} Sayfa`, "Jüri", `Danışman ${DANISMAN}`, "Diğer Üyenin Unvanı Adı SOYADI", "Diğer Üyenin Unvanı Adı SOYADI"], OZET, ANAHTAR);
+const abstract = ozetSayfasi("ABSTRACT", ["PROJECT", BASLIK_EN, ...OGRENCI_ADLARI.map((a) => a.toLocaleUpperCase("tr-TR")),
+  "THE FACULTY OF TECHNOLOGY", "SELÇUK UNIVERSITY", "COMPUTER ENGINEERING", `Advisor: ${DANISMAN}`,
+  `2026, ${SAYFA_SAYISI} Pages`, "Jury", `Advisor ${DANISMAN}`, "Diğer Üyenin Unvanı Adı SOYADI", "Diğer Üyenin Unvanı Adı SOYADI"], ABSTRACT, KEYWORDS);
+// Önsöz (en çok bir sayfa)
+const onsoz = [
+  ozelBaslik("ÖNSÖZ"),
+  ...[
+    "Büyük dil modelleri, son yıllarda metin anlama ve üretme konusunda büyük bir ilerleme göstermiştir. Ancak bu modellerin matematik sorularında yaptığı hatalar, verdikleri cevaplara ne ölçüde güvenilebileceği sorusunu gündeme getirmektedir. Bu bitirme projesi, bu soruyu Türkçe matematik soruları ve kişisel bir bilgisayarda çalışabilen küçük modeller üzerinden sayısal olarak incelemek amacıyla hazırlanmıştır.",
+    "Proje boyunca geliştirilen yazılım, test setleri ve deney sonuçları, sonraki çalışmaların aynı koşullarda tekrarlanabilmesi için bir yazılım deposunda ve bu raporun eklerinde belgelenmiştir. Çalışma herhangi bir kurum ya da proje tarafından desteklenmemiştir.",
+    `Proje süresince bilgi ve deneyimiyle bize yol gösteren danışmanımız ${DANISMAN}’na teşekkür ederiz.`,
+  ].map((m) => new Paragraph({ alignment: AlignmentType.JUSTIFIED, spacing: { line: SATIR_15 }, indent: { firstLine: GIRINTI }, children: runs(m) })),
+  bos(),
+  ...OGRENCI_ADLARI.map((a) => new Paragraph({ alignment: AlignmentType.RIGHT, spacing: { line: SATIR_15 }, children: runs(a) })),
+  new Paragraph({ alignment: AlignmentType.RIGHT, spacing: { line: SATIR_15 }, children: runs(`KONYA-2026`) }),
+];
+// İçindekiler (Ek-6): başlık büyük harf, 12 pt, koyu, ortalı; 1.0 satır
+const icindekiler = [
+  ozelBaslik("İÇİNDEKİLER"),
+  new TableOfContents("İÇİNDEKİLER", { hyperlink: true, headingStyleRange: "1-3", useAppliedParagraphOutlineLevel: true }),
+];
+// Simgeler ve kısaltmalar: alfabetik, iki nokta hizalı, 1.0 satır
+const KISALTMALAR = [
+  ["API", "Uygulama programlama arayüzü (Application Programming Interface)"],
+  ["AST", "Soyut sözdizimi ağacı (Abstract Syntax Tree)"],
+  ["CoT", "Düşünce zinciri (Chain-of-Thought)"],
+  ["CoT-SC", "Öz-tutarlılık ile düşünce zinciri (Self-Consistency)"],
+  ["ECE", "Beklenen kalibrasyon hatası (Expected Calibration Error)"],
+  ["GB", "Gigabayt"],
+  ["GPU", "Grafik işlem birimi (Graphics Processing Unit)"],
+  ["GSM8K", "İlkokul düzeyi matematik problemleri veri kümesi (Grade School Math 8K)"],
+  ["HTTP", "Köprü metni aktarım protokolü (Hypertext Transfer Protocol)"],
+  ["JSON", "JavaScript nesne gösterimi (JavaScript Object Notation)"],
+  ["JSONL", "Her satırı bir JSON nesnesi olan dosya biçimi (JSON Lines)"],
+  ["LLM", "Büyük dil modeli (Large Language Model)"],
+  ["PAL", "Program destekli dil modeli (Program-Aided Language Model)"],
+  ["Q4", "4 bitlik ağırlık sıkıştırma (quantization)"],
+  ["VRAM", "Ekran kartı belleği (Video Random Access Memory)"],
+];
+const SIMGELER = [
+  ["n", "Soru sayısı"], ["p̂", "Ölçülen doğruluk oranı"], ["u", "Uzlaşma göstergesi (1: iki çözüm aynı, 0: farklı)"],
+  ["z", "Standart normal dağılımın kritik değeri (%95 için 1.96)"],
+];
+const simgeSatiri = ([a, b]) => new Paragraph({ spacing: { line: SATIR_10, after: 60 }, tabStops: [{ type: TabStopType.LEFT, position: 1134 }, { type: TabStopType.LEFT, position: 1418 }],
+  indent: { left: 1418, hanging: 1418 }, children: runs(`${a}\t:\t${b}`) });
+const simgeler = [
+  ozelBaslik("SİMGELER VE KISALTMALAR"),
+  new Paragraph({ spacing: { line: SATIR_10, after: 120 }, children: runs("**Simgeler**") }), ...SIMGELER.map(simgeSatiri),
+  new Paragraph({ spacing: { line: SATIR_10, before: 240, after: 120 }, children: runs("**Kısaltmalar**") }), ...KISALTMALAR.map(simgeSatiri),
+];
+
+// ======================================================================
+// 1. GİRİŞ
+// ======================================================================
+H1("GİRİŞ");
+P("Büyük dil modelleri (LLM), çok büyük metin derlemleri üzerinde eğitilmiş ve bir metnin devamını tahmin ederek cevap üreten yapay sinir ağlarıdır. Bu modeller soru cevaplama, özetleme ve kod üretme gibi görevlerde yaygın olarak kullanılmaktadır. Matematik soruları ise bu modeller için özel bir güçlük taşır: model, bir sorunun anlamını doğru kavrasa bile ara işlemlerden birinde hesap hatası yapabilir, soruyu yanlış modelleyebilir ya da hiç hesap yapmadan makul görünen bir sayı yazabilir. Üstelik model yanlış cevabı da doğru cevap kadar kendinden emin bir dille sunar. Bu nedenle kullanıcı açısından asıl sorun yalnızca yanlış cevap değil, yanlış cevabın doğru cevaptan ayırt edilememesidir.");
+P("Matematiksel akıl yürütme üzerine yapılan çalışmaların büyük bölümü İngilizce sorular ve bulut üzerinde çalışan çok büyük modeller üzerinde yürütülmüştür. Türkçe sorular ve kişisel bir bilgisayarda çalışabilen küçük modeller için hangi çözüm yönteminin ne kadar başarılı olduğu ve cevapların doğruluğunun nasıl denetlenebileceği yeterince incelenmemiştir. Yerel çalışan modeller veri gizliliği, maliyet ve internet bağlantısı gerektirmemesi açısından önemli avantajlar sağladığından, bu modellerin Türkçe matematik sorularındaki davranışının ölçülmesi pratik bir değer taşımaktadır.");
+P("Bu projenin amacı, 8 GB ekran kartı belleğine sahip bir dizüstü bilgisayarda yerel olarak çalışan 4–9 milyar parametreli açık kaynaklı modellerle Türkçe matematik sorularını çözen ve üretilen cevabın doğruluğunu modelden bağımsız yöntemlerle denetleyen bir sistem geliştirmektir. Çalışma iki araştırma sorusuna sayısal bir cevap aramaktadır: (1) Hangi model ve çözüm yöntemi kombinasyonu Türkçe matematik sorularında en doğru sonucu vermektedir? (2) Modelden bağımsız bir doğrulama katmanı doğru ve yanlış cevapları birbirinden ayırabilmekte ve “emin değilim” demesi gereken durumları tanıyabilmekte midir?");
+P("Çalışmanın özgün yönleri şunlardır: literatürdeki beş çözüm yöntemi aynı Türkçe test seti ve aynı koşullarda karşılaştırılmıştır; doğrulama, modelin kendisine sorulmadan kod çalıştırma, iki bağımsız çözümün uzlaşması ve cevabın soruya geri konması ile yapılmaktadır; sorular model sonuçlarından bağımsız bir kuralla beş zorluk seviyesine ayrılmıştır; standart ve gayriresmî yazılmış sorular ayrı ayrı değerlendirilmiştir ve sistemin eksik ya da çelişkili soruları tanıma yeteneği ölçülmektedir.");
+P("Raporun ikinci bölümünde konuyla ilgili önceki çalışmalar özetlenmektedir. Üçüncü bölümde kullanılan donanım, modeller, veri kümeleri, çözüm yöntemleri, doğrulama katmanı ve değerlendirme ölçütleri açıklanmaktadır. Dördüncü bölümde pilot deneyin bulguları sunulmakta ve literatürle karşılaştırılarak tartışılmaktadır. Beşinci bölümde sonuçlar özetlenmekte ve sonraki çalışmalar için öneriler verilmektedir.");
+
+// ======================================================================
+// 2. KAYNAK ARAŞTIRMASI
+// ======================================================================
+H1("KAYNAK ARAŞTIRMASI");
+H2("Dil Modelleri ile Matematik Problemi Çözme");
+P("Çok adımlı matematik problemlerinde dil modellerinin başarısını ölçmek için en yaygın kullanılan veri kümelerinden biri GSM8K’dir. Cobbe ve ark. (2021), dilbilimsel olarak çeşitli yaklaşık 8,500 ilkokul düzeyi problemden oluşan bu kümeyi yayımlamış ve modelin ürettiği birden fazla çözüm arasından eğitilmiş bir doğrulayıcı ile en iyisini seçmenin başarıyı artırdığını göstermiştir. Bu projede kullanılan Türkçe sözel sorular, GSM8K’nin Türkçe’ye çevrilip insanlar tarafından denetlenmiş bir sürümünden alınmıştır (Anonymous, 2026a).");
+P("Wei ve ark. (2022), modele birkaç örnek çözümle birlikte ara adımları yazmasının öğretildiği düşünce zinciri (~chain-of-thought~) yönteminin, büyük modellerde aritmetik ve sembolik akıl yürütme başarısını belirgin şekilde artırdığını göstermiştir. Kojima ve ark. (2022) ise örnek vermeye gerek kalmadan, prompt’a yalnızca “adım adım düşünelim” anlamına gelen bir ifade eklemenin de benzer bir etki yarattığını bulmuştur. Bu projede kullanılan düşünce zinciri yöntemi, örneksiz (~zero-shot~) bu yaklaşımın Türkçe uyarlamasıdır.");
+H2("Öz-Tutarlılık ve Program Destekli Çözüm");
+P("Wang ve ark. (2023), aynı soruyu belirli bir rastgelelikle birden çok kez çözdürüp en sık çıkan cevabı seçen öz-tutarlılık yöntemini önermiştir. Bu yöntemde farklı çözüm yollarının aynı cevaba ulaşması doğruluk işareti olarak kullanılır ve oy oranı aynı zamanda bir güven göstergesidir. Gao ve ark. (2023) ise hesaplamayı tamamen dil modelinden alıp Python yorumlayıcısına veren program destekli dil modeli (PAL) yaklaşımını geliştirmiştir: model yalnızca soruyu çözen programı yazar, sonucu yorumlayıcı hesaplar. Gou ve ark. (2024), sembolik matematik kütüphaneleri gibi araçları akıl yürütme adımlarıyla birleştiren ToRA yaklaşımında bu fikri genişletmiştir. Bu projede PAL yöntemi, modelin yazdığı kodun SymPy (Meurer ve ark., 2017) ile denklem çözebildiği güvenli bir çalışma ortamında uygulanmıştır.");
+H2("Cevap Doğrulama ve Güven Kalibrasyonu");
+P("Weng ve ark. (2023), modelin bulduğu cevabı soruya geri koyarak tutarlılığını kontrol ettiği öz-doğrulama yönteminin akıl yürütme başarısını artırdığını göstermiştir. Dhuliawala ve ark. (2023), modelin cevabını bağımsız doğrulama sorularıyla denetlediği doğrulama zinciri yaklaşımını önermiştir. Uesato ve ark. (2022) ve Lightman ve ark. (2024), yalnızca nihai cevabın değil, çözümün her adımının denetlenmesinin daha güvenilir sonuçlar verdiğini, doğru cevabın her zaman doğru gerekçe anlamına gelmediğini ortaya koymuştur. Bununla birlikte bu yöntemlerin bir kısmı eğitilmiş doğrulayıcı modeller gerektirmektedir.");
+P("Huang ve ark. (2024), dış bir geri bildirim olmadan dil modellerinin kendi akıl yürütme hatalarını güvenilir biçimde düzeltemediğini göstermiştir. Bu bulgu, bu projede doğrulamanın modelin kendisine sorulmadan, kod çalıştırma ve yerine koyma gibi modelden bağımsız kontrollerle yapılmasının temel gerekçesidir. Bir güven skorunun anlamlı olup olmadığı ise kalibrasyon ile ölçülür: iyi kalibre edilmiş bir sistemde 0.8 güven verilen cevapların yaklaşık %80’i doğru çıkmalıdır. Kadavath ve ark. (2022), dil modellerinin kendi cevaplarının doğruluğunu belirli ölçüde tahmin edebildiğini göstermiş; Guo ve ark. (2017) ise sinir ağlarının güven skorlarının kalibrasyonunu ölçmek için beklenen kalibrasyon hatası (ECE) ölçütünü yaygınlaştırmıştır.");
+H2("Değerlendirmede Kullanılan İstatistiksel Yöntemler");
+P("Küçük örneklemlerde ölçülen doğruluk oranının belirsizliğini ifade etmek için Wilson (1927) tarafından önerilen güven aralığı, oranın 0 ya da 1’e yakın olduğu durumlarda da güvenilir sonuç verdiği için tercih edilmiştir. Aynı sorular üzerinde iki sistemin doğruluk farkının anlamlılığını sınamak için ise yalnızca iki sistemden birinin doğru bildiği soruları dikkate alan McNemar (1947) testi kullanılmıştır.");
+
+// ======================================================================
+// 3. MATERYAL VE YÖNTEM
+// ======================================================================
+H1("MATERYAL VE YÖNTEM");
+H2("Donanım, Yazılım ve Modeller");
+P("Çalışmanın tamamı tek bir dizüstü bilgisayarda yürütülmüştür. Modeller, açık kaynaklı dil modellerini yerel olarak çalıştıran ve 11434 numaralı portta bir HTTP arayüzü sunan Ollama sunucusu üzerinden kullanılmıştır (Anonymous, 2026b). Yazılım Python ile geliştirilmiş; modele gönderilen her istek bu arayüz üzerinden yapılmıştır. Ekran kartı belleğinin 8 GB olması, çalıştırılabilecek modellerin boyutunu belirleyen asıl kısıttır. Ağırlıkları 16 bit ile saklanan 9 milyar parametreli bir model yaklaşık 18 GB bellek gerektirirken, ağırlıkların yaklaşık 4 bite indirildiği Q4 sıkıştırması ile 6–7 GB’a düşmekte ve belleğe sığmaktadır. Adil bir karşılaştırma için tüm modeller Ollama’nın varsayılan Q4 sürümleriyle kullanılmıştır.");
+CIZELGE("Kullanılan donanım ve modeller", ["Bileşen", "Özellik"], [
+  ["Ekran kartı", "NVIDIA RTX 4060 Laptop, 8 GB VRAM"],
+  ["İşlemci / bellek", "AMD Ryzen 5 7640HS / 16 GB"],
+  ["İşletim sistemi", "Windows 11"],
+  ["Model sunucusu", "Ollama 0.40 (yerel HTTP arayüzü)"],
+  ["Modeller (Q4)", "qwen3.5:4b (3.3 GB), qwen3.5:9b (6.5 GB), gemma4:e4b (6.6 GB)"],
+  ["Yazılım", "Python 3.12, SymPy, pandas, matplotlib, FastAPI, pytest"],
+], [1, 2.4]);
+H2("Veri Kümeleri ve Test Setleri");
+P("Tüm deneyler sabit test setleri üzerinde yapılmıştır. Sözel sorular, GSM8K’nin insan denetimli Türkçe sürümünün 1,317 soruluk test bölümünden seçilmiştir. Bu bölümdeki cevaplardan 10’unda sayı biçimi tutarsızdır (örneğin “276.000” binlik ayırıcıyla, “3.5” ondalık noktayla yazılmıştır); bu sorular otomatik olarak doğru yorumlanamadığı için seçim havuzundan çıkarılmıştır. Fonksiyon ve denklem soruları ise bu proje için yazılan bir üreticiyle oluşturulmuş, doğru cevapları elle değil SymPy ile hesaplanmıştır. Denklem sorularında tek çözüm olması garanti edilmiştir: ikinci derecede yalnızca tam olarak bir pozitif kökü olan denklemler kabul edilmiş, üçüncü derecede türevi her yerde pozitif olan (dolayısıyla tek gerçek köklü) polinomlar seçilmiştir. Tüm setler sabit bir tohum değeriyle üretildiğinden her çalıştırmada aynı dosya elde edilmektedir.");
+CIZELGE("Test setleri", ["Set", "Soru sayısı", "İçerik", "Kullanım"], [
+  ["Pilot", "100", "50 sözel, 30 fonksiyon değeri, 20 denklem (birinci ve ikinci derece)", "Pilot deney"],
+  ["v2", "300", "Beş zorluk seviyesinin her birinde 30 sözel ve 30 üretilmiş soru; her seviyede yarısı gayriresmî yazım", "Zorluk deneyi"],
+  ["Tuzak", "40", "Çözülemez sorular: tanımsız fonksiyon, gerçek kökü olmayan denklem, eksik bilgi, çelişki (her biri 10)", "Hatalı soru tanıma"],
+], [0.8, 1, 3.6, 1.3]);
+P("Gerçek kullanıcıların matematiği ders kitabındaki gibi yazmadığı göz önüne alınarak soruların bir kısmı gayriresmî yazılmıştır. Fonksiyon sorularında “f(x)” yerine “fx”, “x” yerine “X”, “x²” yerine “x^2” yazımı ve boşluksuz yazım kullanılmıştır. Sözel sorularda ise Türkçe karakterler kaldırılmış, tüm harfler küçültülmüş ve noktalama işaretleri silinmiştir; sayılar ve ondalık ayırıcıları korunmuştur.");
+H3("Soru zorluğunun belirlenmesi");
+P("Modellerin farklı zorluk seviyelerindeki başarısını karşılaştırabilmek için her soruya 1 ile 5 arasında bir zorluk değeri atanmıştır. Zorluğun modellerin sonuçlarından türetilmesi, aynı modellerin daha sonra bu zorluğa göre karşılaştırılmasını döngüsel hâle getireceğinden, zorluk yalnızca sorunun yapısından önceden tanımlanmış bir kuralla hesaplanmıştır. Üretilmiş sorularda zorluk Eşitlik 3.1 ile bulunur:");
+DENKLEM("zorluk = min(5, tip tabanı + (derece − 1) + kesirli girdi)");
+P("Burada tip tabanı değer hesaplama için 1, denklem çözme için 2, ters ve bileşke fonksiyon için 3, bileşke fonksiyon denklemi için 4’tür; derece çözülmesi gereken polinomun derecesidir; kesirli girdi, fonksiyona kesirli bir sayı konuyorsa 1, aksi hâlde 0’dır. Sözel sorularda zorluk, veri kümesindeki çözümün içerdiği işlem adımı sayısından belirlenmiştir: iki ve daha az adım 1, üç adım 2, dört adım 3, beş–altı adım 4, yedi ve daha fazla adım 5 olarak kabul edilmiştir. Kuralın geçerliliği pilot deney sonuçlarıyla sınanmış; sözel sorularda adım sayısı ile soruların çözülme oranı arasında Spearman sıra korelasyon katsayısı −0.37 bulunmuştur. Yüzde, kesir ve ondalık sayı içeren soruları bir seviye daha zor sayan ek bir kural da denenmiş, ancak ilişkiyi zayıflattığı (−0.33) için kurala dâhil edilmemiştir.");
+CIZELGE("Zorluk seviyelerinin tanımı", ["Zorluk", "Sözel sorular", "Üretilmiş sorular"], [
+  ["1", "En çok 2 çözüm adımı", "f(a), birinci derece"],
+  ["2", "3 adım", "f(a) ikinci derece; f(a) = b, birinci derece"],
+  ["3", "4 adım", "f(a) üçüncü derece; f(a) = b ikinci derece; f⁻¹(b)"],
+  ["4", "5–6 adım", "f(a) = b üçüncü derece; (f∘g)(a); kesirli girdi ile f(a)"],
+  ["5", "En az 7 adım", "f(g(a)) = b (pozitif kök)"],
+], [0.8, 1.6, 3.6]);
+H2("Çözüm Yöntemleri");
+P("Literatürden alınan beş çözüm yöntemi uygulanmıştır (Çizelge 3.4). Yöntemlerin hiçbiri model eğitimi gerektirmez; tümü hazır bir modelin üzerine eklenen çalışma biçimleridir. Tüm modellere aynı prompt şablonları gönderilmiş ve modellerden nihai cevabı \\boxed{} içine yazmaları istenmiştir; böylece cevap, çözüm metnindeki çok sayıda sayı arasından güvenilir biçimde ayıklanabilmektedir. Deneylerde sıcaklık parametresi 0 alınarak her çalıştırmada aynı cevabın elde edilmesi sağlanmıştır. Yalnızca öz-tutarlılık yöntemi, farklı çözüm yolları üretebilmek için 0.7 sıcaklık ve her örnek için farklı bir tohum değeri kullanmaktadır. Kullanılan prompt şablonları EK-1’de verilmiştir.");
+CIZELGE("Karşılaştırılan çözüm yöntemleri", ["Yöntem", "Açıklama", "Model çağrısı", "Dayanak"], [
+  ["zero_shot", "Model yalnızca sayısal cevabı yazar; temel çizgi olarak kullanılır", "1", "—"],
+  ["cot", "Model soruyu adım adım çözer ve her adımı yazar", "1", "Wei ve ark., 2022; Kojima ve ark., 2022"],
+  ["cot_sc", "Düşünce zinciri 3 kez çalıştırılır, çoğunluk oyu alınır", "3", "Wang ve ark., 2023"],
+  ["pal", "Model Python kodu yazar, kod güvenli ortamda çalışır", "1–2", "Gao ve ark., 2023"],
+  ["pal_dogrulama", "cot ve pal birlikte çalışır; uzlaşma, yerine koyma ve güven skoru", "2–3", "Weng ve ark., 2023"],
+], [1.2, 3.3, 0.9, 2]);
+H2("Doğrulama Katmanı");
+P("Doğrulama katmanının temel ilkesi, cevabın doğruluğunun modelin kendisine sorulmadan, modelden bağımsız kontrollerle denetlenmesidir (Huang ve ark., 2024). Sistemin bir soruyu işleme akışı Şekil 3.1’de gösterilmiştir.");
+SEKIL(path.join(SEKIL_DIR, "akis_semasi.png"), "Sistemin bir soruyu çözme ve doğrulama akışı", 470);
+H3("Kodun güvenli çalıştırılması");
+P("PAL yönteminde modelin yazdığı kod güvenilmez kabul edilmiştir. Kod önce soyut sözdizimi ağacına (AST) çevrilerek denetlenir: yalnızca math, fractions ve sympy kütüphanelerinin kullanılmasına izin verilir; dosya, işletim sistemi ve ağ erişimi sağlayan modüller, eval ve exec gibi dinamik kod çalıştıran fonksiyonlar, Python’un iç yapısına erişen özel öznitelikler ve metni koda çeviren SymPy fonksiyonları reddedilir. Denetimi geçen kod ayrı bir işletim sistemi sürecinde, geçici bir klasörde ve 10 saniyelik zaman sınırı ile çalıştırılır; sonsuz döngüye giren bir kod yalnızca kendi sürecini kilitler. Kod hata verirse hata mesajı ve önceki kod modele geri verilerek kod bir kez düzelttirilir; bu düzeltme modelin kendi cevabını gözden geçirmesi değil, yorumlayıcıdan gelen dış bir geri bildirimdir.");
+H3("Uzlaşma, yerine koyma ve final cevap");
+P("Uzlaşma kontrolünde düşünce zinciri ile PAL cevaplarının göreli olarak 10⁻⁴’ten küçük bir farkla eşit olup olmadığına bakılır. Yerine koyma testi, üretilmiş sorularda bulunan cevabı soruya geri koyar: denklem sorularında f(â) değerinin hedef değere eşit olup olmadığı, fonksiyon değeri sorularında ise cevabın SymPy ile hesaplanan değerle aynı olup olmadığı kontrol edilir. İki yöntem uzlaşırsa ortak cevap seçilir; uzlaşmazsa yerine koyma testini geçen cevap, o da yoksa düşünce zinciri cevabı seçilir. Pilot deneyde anlaşmazlık durumlarında düşünce zincirinin PAL’dan çok daha sık haklı çıkması üzerine (Bölüm 4.4) bu öncelik sırası belirlenmiştir.");
+H3("Güven skoru");
+P("Her cevap için kural tabanlı bir güven etiketi (yüksek, orta, düşük) ve kalibrasyon ölçümünde kullanılan 0–1 aralığında sayısal bir skor üretilmiştir. Sayısal skor Eşitlik 3.2 ile hesaplanır:");
+DENKLEM("skor = 0.6·u + 0.4·y");
+P("Burada u uzlaşma göstergesi, y ise yerine koyma testinin sonucudur (geçti: 1, kaldı: 0). Yerine koyma testi yapılamıyorsa skor u değerine eşittir. PAL kodu hata verdiği için uzlaşma ölçülemiyorsa u yerine, pilot deneyde düşünce zinciri yönteminin ölçülen başarısına dayanan 0.85 değeri kullanılmıştır. Uzlaşan ve (varsa) yerine koyma testini geçen cevaplar yüksek, PAL’ın hata verdiği ya da yerine koymanın yapılamadığı cevaplar orta, iki yöntemin farklı sonuç verdiği ya da yerine koyma testinin başarısız olduğu cevaplar düşük güvenli olarak etiketlenmiştir. Düşük güvenli cevaplarda arayüz kullanıcıya “emin değilim” uyarısı göstermektedir.");
+H3("Çözülemeyen soruların tanınması");
+P("Pilot sistem, örneğin yalnızca f(x) tanımlanmışken y(4) değerinin sorulduğu hatalı bir soruya da bir sayı üretmekteydi. Bu sorunu gidermek için iki katmanlı bir çözüm eklenmiştir. Kural tabanlı ön kontrol, soruda tanımlanan ve sorulan fonksiyon adlarını karşılaştırır; tanımlanmamış bir fonksiyon soruluyorsa model hiç çağrılmadan kullanıcıya açıklama verilir. Eksik bilgi, çelişki ya da gerçek kökü olmayan denklem gibi daha geniş durumlar için ise modellerden bu tür sorularda sayı yerine “TANIMSIZ” yazmaları istenmiştir. Bu özelliğin başarısı, tuzak test setinde yakalanan soru oranı ile normal sorularda yanlışlıkla “tanımsız” denen soru oranı birlikte raporlanarak ölçülmektedir.");
+H2("Deney Düzeni ve Değerlendirme Ölçütleri");
+P("Pilot deneyde üç model, beş yöntem ve 100 soru ile toplam 1,500 çözüm yapılmıştır. Ekran kartı tek olduğu için model çağrıları sıralı olarak yürütülmüştür. Her çözüm, sorunun bilgileri, modelin ham çıktısı, ayıklanan cevap, doğrulama sonuçları, süre, token sayısı ve çalıştırmanın tüm ayarlarıyla birlikte tek satırlık bir kayıt olarak diske yazılmıştır. Deney yarıda kesildiğinde aynı komut tekrar çalıştırılarak kaldığı yerden devam edilebilmektedir.");
+P("Temel ölçüt doğruluktur: doğru cevaplanan soruların toplam soru sayısına oranı. Sayısal karşılaştırmada göreli tolerans 10⁻⁴ olarak alınmıştır. Doğruluğun %95 güven aralığı, p̂ ölçülen oran, n soru sayısı ve z = 1.96 olmak üzere Wilson (1927) yöntemiyle Eşitlik 3.3 kullanılarak hesaplanmıştır:");
+DENKLEM("GA = [ p̂ + z²/(2n) ± z·√( p̂(1 − p̂)/n + z²/(4n²) ) ] / (1 + z²/n)");
+P("Güven skorunun kalibrasyonu, skorlar beş eşit kutuya ayrılarak ve her kutudaki ortalama güven ile gerçek doğruluk arasındaki fark kutudaki örnek oranıyla ağırlıklandırılarak hesaplanan beklenen kalibrasyon hatası ile ölçülmüştür (Guo ve ark., 2017). Eşitlik 3.4’te B_k k’ıncı kutuya düşen cevapları göstermektedir:");
+DENKLEM("ECE = Σ (|B_k| / n) · |doğruluk(B_k) − güven(B_k)|");
+P("Aynı sorular üzerinde iki modelin farkı, yalnızca A modelinin doğru bildiği soru sayısı b ve yalnızca B modelinin doğru bildiği soru sayısı c olmak üzere kesin (binom) McNemar testiyle sınanmıştır (McNemar, 1947). Bu testte b ve c’nin toplamı içinde küçük olanın binom dağılımına göre iki yönlü olasılığı hesaplanır; 0.05’ten küçük olasılıklar anlamlı fark olarak yorumlanır.");
+H2("Yazılım Mimarisi ve Kullanıcı Arayüzü");
+P("Yazılım dört katmanlı olarak tasarlanmıştır. En altta model sunucusuyla iletişim, cevap ayıklama ve veri okuma modülleri bulunur. Bunun üzerinde kod çalıştırma, uzlaşma, yerine koyma ve güven hesaplama modüllerinden oluşan doğrulama katmanı yer alır. Üçüncü katmanda beş çözüm yöntemi ortak bir arayüzle tanımlanmıştır. En üstte deney betiği, analiz betiği ve kullanıcı arayüzü bulunur. Katmanlar arasındaki iletişim sabit alanlı sözlüklerle yapıldığından her katman ayrı ayrı test edilebilmekte ve bir katmandaki hata diğerlerini çökertmemektedir. Sistemin doğruluğu, gerçek bir model gerektirmeyen ve model sunucusunu taklit eden 298 otomatik testle denetlenmektedir.");
+P("Kullanıcı arayüzü HTML, CSS ve JavaScript ile yazılmış, Python tarafında küçük bir web sunucusu üzerinden çözüm modüllerine bağlanmıştır. Kullanıcı modeli ve yöntemi seçip sorusunu yazdığında cevap, güven etiketi, iki yöntemin sonuçları, numaralandırılmış çözüm adımları, kodun çalışırken hesapladığı ara değerler ve çalıştırılan kod gösterilmektedir. İstenirse çözüm, ek bir model çağrısıyla öğrenci diliyle açıklanmaktadır. Sonuçlar sekmesinde deney sonuçları zorluk seviyesine göre tablolar, grafikler ve soru bazında doğru/yanlış matrisi olarak sunulmakta, aynı bilgiler bir hesap tablosu dosyasına aktarılabilmektedir. Yazılımın klasör yapısı ve çalıştırma komutları EK-3’te verilmiştir.");
+P("Arayüzün soru çözme ekranı Şekil 3.2’de görülmektedir. Sol bölümde model, yöntem ve sıcaklık seçilmekte; sağ bölümde soru yazılmakta ya da test setlerinden zorluğa göre rastgele bir soru getirilmektedir. Şekildeki örnekte gayriresmî yazılmış bir fonksiyon sorusu qwen3.5:4b modeli ve pal_dogrulama yöntemiyle çözülmüştür. Adım adım çözüm ve Python kodu aynı cevabı (33) bulduğu için uzlaşma sağlanmış ve cevaba yüksek güven etiketi verilmiştir. Serbest yazılan sorularda fonksiyon ifadesi ayrıca çıkarılmadığından yerine koyma testi uygulanmamış ve “—” ile gösterilmiştir. Gösterilen 87.6 saniyelik süre, modelin ilk soruda belleğe yüklenme süresini de içermektedir.");
+SEKIL(path.join(SEKIL_DIR, "sekil_ui_pal_dogrulama.png"), "Web arayüzünde pal_dogrulama yöntemiyle bir fonksiyon sorusunun çözümü", 580);
+
+// ======================================================================
+// 4. ARAŞTIRMA BULGULARI VE TARTIŞMA
+// ======================================================================
+H1("ARAŞTIRMA BULGULARI VE TARTIŞMA");
+P("Bu bölümde pilot deneyin bulguları sunulmaktadır. Pilot deney, üç model ve beş yöntemle 100 soru üzerinde toplam 1,500 çözümden oluşmakta olup hiçbir çözümde model ya da bağlantı hatası oluşmamıştır. Tüm modellerin toplam çalışma süresi gemma4:e4b için 80, qwen3.5:4b için 108, qwen3.5:9b için 165 dakikadır.");
+H2("Genel Doğruluk");
+CIZELGE("Pilot deneyde model ve yönteme göre doğruluk (%)", ["Model", "zero_shot", "cot", "cot_sc", "pal", "pal_dogrulama"], [
+  ["gemma4:e4b", "31 (23–41)", "89 (81–94)", "89 (81–94)", "80 (71–87)", "89 (81–94)"],
+  ["qwen3.5:4b", "24 (17–33)", "88 (80–93)", "85 (77–91)", "61 (51–70)", "81 (72–88)"],
+  ["qwen3.5:9b", "43 (34–53)", "89 (81–94)", "88 (80–93)", "77 (68–84)", "86 (78–92)"],
+], [1.4, 1, 1, 1, 1, 1.2], "Parantez içindeki değerler %95 Wilson güven aralığıdır.");
+P("Çizelge 4.1 ve Şekil 4.1’de görüldüğü gibi en belirleyici etken modelin değil yöntemin seçimidir. Adım adım çözüm (cot), doğrudan cevaba (zero_shot) göre doğruluğu üç modelde de %24–43 düzeyinden %88–89 düzeyine çıkarmıştır. Bu bulgu, ara adımların yazdırılmasının matematik başarısını artırdığını gösteren Wei ve ark. (2022) ile Kojima ve ark. (2022) çalışmalarıyla uyumludur. cot yönteminde üç model arasındaki farklar güven aralıklarının içinde kalmaktadır; dolayısıyla 100 soruluk bu örneklemde modellerden birinin diğerlerinden daha başarılı olduğu söylenemez. Doğruluk ve süre birlikte değerlendirildiğinde en verimli kombinasyon, soru başına yaklaşık 7 saniyede %89 doğruluğa ulaşan gemma4:e4b ile cot yöntemidir.");
+SEKIL(path.join(RAPOR_SEKIL_DIR, "dogruluk_cubuk.png"), "Yöntem ve modele göre doğruluk (hata çubukları %95 Wilson aralığıdır)");
+P("Öz-tutarlılık (cot_sc) yöntemi doğruluğu artırmamış, buna karşın maliyeti yaklaşık üç katına çıkarmıştır. Wang ve ark. (2023) çalışmasında öz-tutarlılığın kazancı onlarca örnekle elde edilmiştir; bu çalışmada donanım kısıtı nedeniyle yalnızca üç örnek kullanılması kazancın görülmemesinin olası nedenidir. PAL yöntemi ise beklenenin aksine düşünce zincirinden daha düşük doğruluk vermiştir. Gao ve ark. (2023) çalışmasında çok daha büyük modellerin İngilizce sorularda kullanıldığı göz önüne alındığında, küçük modellerin Türkçe soruları doğru biçimde koda dönüştürmekte zorlandığı anlaşılmaktadır (Bölüm 4.4).");
+P("Yöntemlerin maliyeti Şekil 4.2’de doğrulukla birlikte gösterilmiştir. zero_shot yöntemi soru başına yaklaşık 2.5 saniyede cevap verse de doğruluğu en düşük yöntemdir. cot yöntemi modele göre 7–16 saniyede ve yaklaşık 500–570 token üreterek en yüksek doğruluk düzeyine ulaşmaktadır. cot_sc yöntemi üç çözüm ürettiği için 23–53 saniye sürmekte ve yaklaşık 1,700–1,850 token harcamaktadır; bu yöntemin katkısı doğrulukta değil, güvenilir bir güven göstergesi üretmesindedir (Bölüm 4.3). pal_dogrulama yöntemi 11–22 saniyede cot ile benzer doğruluk ve ek olarak güven etiketi sağlamaktadır.");
+SEKIL(path.join(SEKIL_DIR, "sure_dogruluk.png"), "Ortalama çözüm süresi ve doğruluk ilişkisi (pilot deney)", 520);
+P("Soru türüne göre doğruluk Şekil 4.3’te verilmiştir. Fonksiyon değeri sorularında cot, cot_sc, pal ve pal_dogrulama yöntemleri üç modelde de %100 doğruluğa ulaşmıştır. Denklem sorularında cot ve pal_dogrulama %100 doğru iken yalnızca kod yazdırılan pal yöntemi kod hataları nedeniyle %30–70’te kalmıştır. En zor tür sözel problemlerdir: zero_shot bu sorularda %12–14, cot ise %76–78 doğruluk göstermektedir. Sözel sorulardaki doğruluğun bir kısmı Bölüm 4.5’te açıklanan veri kümesi hatalarından etkilenmiştir.");
+SEKIL(path.join(SEKIL_DIR, "kirilim_tur.png"), "Soru türüne göre doğruluk (pilot deney)", 600);
+H2("Zorluk Seviyesine Göre Doğruluk");
+P("Pilot sorulara Bölüm 3.2.1’de tanımlanan zorluk kuralı uygulanmıştır. Bu sette zorluk seviyelerine düşen soru sayıları sırasıyla 31, 30, 20, 14 ve 4’tür; dördüncü ve beşinci seviyede yalnızca sözel sorular bulunmaktadır.");
+CIZELGE("Pilot deneyde zorluk seviyesine göre doğruluk (%)", ["Model ve yöntem", "1", "2", "3", "4", "5"], [
+  ["gemma4:e4b, zero_shot", "55", "27", "25", "0", "0"],
+  ["gemma4:e4b, cot", "90", "93", "90", "79", "75"],
+  ["gemma4:e4b, pal_dogrulama", "97", "90", "90", "71", "75"],
+  ["qwen3.5:4b, zero_shot", "32", "30", "15", "0", "25"],
+  ["qwen3.5:4b, cot", "100", "93", "80", "71", "50"],
+  ["qwen3.5:4b, pal_dogrulama", "94", "80", "85", "64", "25"],
+  ["qwen3.5:9b, zero_shot", "77", "37", "35", "0", "25"],
+  ["qwen3.5:9b, cot", "100", "90", "85", "79", "50"],
+  ["qwen3.5:9b, pal_dogrulama", "100", "83", "85", "79", "25"],
+], [2.6, 0.7, 0.7, 0.7, 0.7, 0.7]);
+P("Çizelge 4.2 ve Şekil 4.4, zorluk arttıkça tüm yöntemlerin doğruluğunun düştüğünü göstermektedir. Doğrudan cevap yöntemi dördüncü seviyede hiçbir soruyu çözememiştir; adım adım çözüm ise birinci seviyede %90–100 iken dördüncü seviyede %71–79 düzeyine gerilemektedir. Ancak beşinci seviyede yalnızca dört soru bulunduğundan bu seviyedeki güven aralıkları çok geniştir ve %25 ile %75 arasındaki farklar tesadüfi olabilir. Her zorluk seviyesinde 60 soru içeren v2 test seti, bu belirsizliği azaltmak amacıyla hazırlanmıştır.");
+SEKIL(path.join(RAPOR_SEKIL_DIR, "zorluk_egrisi.png"), "Zorluk seviyesine göre doğruluk (pilot deney, üç yöntem)", 580);
+H2("Doğrulama Katmanının Etkisi");
+CIZELGE("Güven etiketine göre doğruluk ve kalibrasyon hatası", ["Model ve yöntem", "Yüksek güven", "Orta güven", "Düşük güven", "ECE"], [
+  ["gemma4:e4b, cot_sc", "96.5 (86)", "60.0 (10)", "0.0 (4)", "0.050"],
+  ["gemma4:e4b, pal_dogrulama", "96.3 (81)", "100.0 (7)", "33.3 (12)", "0.116"],
+  ["qwen3.5:4b, cot_sc", "94.9 (79)", "58.8 (17)", "0.0 (4)", "0.067"],
+  ["qwen3.5:4b, pal_dogrulama", "93.8 (64)", "94.7 (19)", "17.6 (17)", "0.194"],
+  ["qwen3.5:9b, cot_sc", "96.6 (87)", "44.4 (9)", "0.0 (4)", "0.063"],
+  ["qwen3.5:9b, pal_dogrulama", "93.8 (81)", "100.0 (9)", "10.0 (10)", "0.126"],
+], [2.4, 1.1, 1.1, 1.1, 0.8], "Hücrelerde doğruluk yüzdesi ve parantez içinde o gruptaki soru sayısı verilmiştir.");
+P("Projenin ikinci araştırma sorusunun cevabı Çizelge 4.3 ve Şekil 4.5’te görülmektedir. pal_dogrulama yönteminde yüksek güven verilen cevapların %94–96’sı doğru iken düşük güven verilenlerin yalnızca %10–33’ü doğrudur; cot_sc yönteminde ise oybirliğiyle verilen (yüksek güvenli) cevapların %95–97’si, oyların dağıldığı (düşük güvenli) cevapların hiçbiri doğru değildir. Bu sonuç, modelden bağımsız kontrollerin doğru ve yanlış cevapları büyük ölçüde ayırabildiğini ve “emin değilim” uyarısının işlevsel olduğunu göstermektedir. Dış geri bildirimin modelin kendi değerlendirmesinden daha güvenilir olduğunu belirten Huang ve ark. (2024) bulgusu da bu sonucu desteklemektedir.");
+SEKIL(path.join(RAPOR_SEKIL_DIR, "guven_dogruluk.png"), "Güven etiketine göre doğruluk (pilot deney)");
+P("Kalibrasyon açısından en iyi sonucu öz-tutarlılık yöntemi vermiştir (ECE 0.050–0.067). pal_dogrulama yönteminin kalibrasyon hatası daha yüksektir (0.116–0.194). Bunun nedeni, PAL kodunun hata verdiği ve yalnızca düşünce zinciri cevabının kaldığı “orta” grubun %95–100 oranında doğru olmasına karşın ilk sürümde bu gruba 0 sayısal skor verilmesidir. Bu bulgu üzerine güven skorunun hesaplanma biçimi Bölüm 3.4.3’te açıklandığı şekilde düzeltilmiştir.");
+H2("Hata Analizi");
+P("PAL yönteminde modellerin yazdığı kodların %8–19’u çalışırken hata vermiştir. En sık hata türleri, liste dizini hataları, SymPy denklem nesnelerinin yanlış kullanımı ve tanımlanmamış kütüphane kısaltmalarıdır. qwen3.5:4b modelinin denklem sorularındaki %30’luk PAL başarısının temel nedeni bu kod hatalarıdır. Bu nedenle PAL prompt’una SymPy ile denklem çözmeyi gösteren bir örnek eklenmiş ve hatalı kodun hata mesajıyla bir kez düzelttirilmesi sağlanmıştır.");
+P("Sözel sorularda iki yöntemin farklı cevap verdiği durumlar incelendiğinde, qwen3.5:4b modelindeki 22 anlaşmazlığın 14’ünde düşünce zincirinin, yalnızca 1’inde PAL’ın haklı olduğu görülmüştür. PAL’ın hataları aritmetik değil, soruyu yanlış modellemekten ve kod hatalarından kaynaklanmaktadır. Başlangıçta anlaşmazlık durumunda PAL cevabını seçen kural bu nedenle düşünce zinciri öncelikli olacak şekilde değiştirilmiştir. Kayıtlar üzerinde yapılan hesaplamaya göre bu değişiklik qwen3.5:4b için pal_dogrulama doğruluğunu yaklaşık %81’den %88’e çıkarmaktadır.");
+P("Doğrulama katmanının sınırları da gözlenmiştir. Her modelde 3–5 sözel soruda iki yöntem aynı yanlış cevapta buluşmuş ve sistem bu cevaplara yüksek güven vermiştir. Uzlaşma iki çözüm yolunun hesabının tutarlı olduğunu kanıtlamakta, ancak sorunun doğru anlaşıldığını kanıtlamamaktadır. Sözel sorularda yerine koyma testi uygulanamadığından bu durum ancak farklı modellerle çapraz doğrulama yapılarak azaltılabilir. Gayriresmî yazımın etkisi yalnızca üretilmiş sorular içinde karşılaştırıldığında, düşünce zinciri yöntemi için standart ve gayriresmî soruların doğruluğu aynı (%100) bulunmuştur.");
+H2("Veri Kalitesi");
+P("Hiçbir model ve yöntemin çözemediği altı sözel soru ayrıca incelenmiş ve bunların dördünde sorunun veri kümesinin kendisinden kaynaklandığı belirlenmiştir (Çizelge 4.4). Bu nedenle pilot deneyde sözel soruların doğruluğu bir miktar düşük ölçülmüştür. Analiz yazılımına, modellerin çoğunluğunun aynı cevapta birleşip veri kümesindeki cevapla çeliştiği soruları listeleyen bir tarama eklenmiştir. Bu tarama elle bulunan beş sorunlu sorudan dördünü yakalamıştır; ancak listelenen her soru hatalı değildir ve elle incelenmesi gerekir.");
+CIZELGE("Pilot sette cevabı sorunlu sözel sorular", ["Soru", "Sorun"], [
+  ["gsm_0004", "Çeviride bilgi kaybolmuştur; veri kümesindeki çözüm soruda geçmeyen bir sayıyla başlamaktadır"],
+  ["gsm_0050", "Alan birimi çeviride fit kareden metrekareye dönüşmüş, cevap fit kare üzerinden hesaplanmıştır"],
+  ["gsm_0029", "“Sabit oranda %21 değer kaybı” bileşik kaybı ifade ederken cevap doğrusal kayıpla hesaplanmıştır"],
+  ["gsm_0001, gsm_0022", "Çeviri belirsizdir; sorunun hangi değeri kastettiği açık değildir"],
+], [1.3, 5]);
+H2("Pilot Sonrası İyileştirmeler");
+P("Pilot bulgularına dayanarak sistemde çeşitli iyileştirmeler yapılmıştır (Çizelge 4.5). Bu değişiklikler v2 test setiyle yapılacak deneyden önce tamamlanmış; her deney kaydında kullanılan prompt sürümü ve tüm ayarlar saklandığından pilot ve v2 sonuçlarının karışması önlenmiştir. v2 ve tuzak setleriyle yapılacak deneyler, zorluk seviyelerine göre daha güvenilir karşılaştırma ve çözülemeyen soruları tanıma başarısının ölçülmesi için planlanmıştır.");
+CIZELGE("Pilot bulgularına göre yapılan iyileştirmeler", ["İyileştirme", "Gerekçe"], [
+  ["Anlaşmazlıkta düşünce zinciri cevabının seçilmesi", "Anlaşmazlıklarda düşünce zinciri 14, PAL 1 kez haklıdır"],
+  ["PAL hatasında güven skorunun 0 yerine 0.85 alınması", "“Orta” grup %95–100 doğru olduğu hâlde skoru 0’dı"],
+  ["PAL’a SymPy denklem örneği ve kod düzeltme adımı", "Kodların %8–19’u hatalıydı"],
+  ["Çözülemeyen soruları tanıma ve 40 soruluk tuzak seti", "Hatalı sorulara sayı üretiliyordu"],
+  ["Beş zorluk seviyeli 300 soruluk v2 seti", "Pilotta zor seviyelerde soru sayısı yetersizdi"],
+  ["Gayriresmî yazılmış sözel sorular", "Yazım etkisi soru türüyle karışıyordu"],
+  ["Farklı modellerle çapraz doğrulama seçeneği", "Aynı modelin iki yolu aynı yanlışta buluşabiliyordu"],
+], [3.2, 3]);
+
+H2("Arayüz Üzerinde Örnek Çözümler");
+P("Yöntemler arasındaki fark, sunumda da kullanılan örneklerle arayüz üzerinde gösterilmiştir. Şekil 3.2’de pal_dogrulama yöntemiyle 33 olarak doğru bulunan soru, aynı modelle zero_shot yöntemiyle çözüldüğünde model hiçbir ara adım yazmadan 2.6 saniyede 21 cevabını vermiştir (Şekil 4.6). Bu cevap yanlıştır ve zero_shot yönteminde doğrulama yapılmadığı için kullanıcıya herhangi bir uyarı gösterilmemektedir. Örnek, Çizelge 4.1’deki zero_shot ile diğer yöntemler arasındaki farkı tek bir soru üzerinde somutlaştırmaktadır.");
+SEKIL(path.join(SEKIL_DIR, "sekil_ui_zero_shot.png"), "Aynı sorunun zero_shot yöntemiyle yanlış cevaplanması", 500);
+P("Şekil 4.7’de soruda yalnızca f(x) tanımlanmışken g(3) değeri sorulmaktadır. Kural tabanlı ön kontrol bu durumu model çağrılmadan yakalamış, “Bu soru çözülemez” cevabı vermiş ve kullanıcıya f(x)’i mi kastettiğini sormuştur. Böylece modelin olmayan bir fonksiyon için sayı uydurması önlenmiş ve gereksiz model çağrısı yapılmamıştır.");
+SEKIL(path.join(SEKIL_DIR, "sekil_ui_on_kontrol.png"), "Tanımlanmamış fonksiyon soran bir sorunun ön kontrolle yakalanması", 500);
+P("Şekil 4.8’de bir sözel problem cot_sc yöntemiyle çözülmüştür. Model soruyu 0.7 sıcaklıkla üç kez bağımsız olarak çözmüş, üç çözümün üçü de 17 cevabında birleştiği için oy oranı 1.00 ve güven etiketi yüksek olmuştur. Oyların dağıldığı sorularda güven etiketi düşmekte ve Çizelge 4.3’te görüldüğü gibi bu cevapların doğruluğu belirgin biçimde azalmaktadır.");
+SEKIL(path.join(SEKIL_DIR, "sekil_ui_cot_sc.png"), "Bir sözel problemin cot_sc yöntemiyle çözümü ve oy dağılımı", 500);
+
+// ======================================================================
+// 5. SONUÇLAR VE ÖNERİLER
+// ======================================================================
+H1("SONUÇLAR VE ÖNERİLER");
+P("Bu projede, kişisel bir bilgisayarda yerel olarak çalışan açık kaynaklı dil modelleriyle Türkçe matematik sorularını beş farklı yöntemle çözen ve cevabın doğruluğunu modelden bağımsız kontrollerle denetleyen bir sistem geliştirilmiştir. Pilot deneyin iki temel sonucu vardır. Birincisi, çözüm yöntemi model seçiminden çok daha etkilidir: adım adım çözüm, üç modelin üçünde de %88–89 doğruluğa ulaşmış ve bu düzeyde modeller arasında anlamlı bir fark bulunmamıştır. İkincisi, doğrulama katmanı doğru ve yanlış cevapları büyük ölçüde ayırabilmektedir: pal_dogrulama yönteminde yüksek güvenli cevapların %94–96’sı, düşük güvenli cevapların ise yalnızca %10–33’ü doğrudur (cot_sc’de bu oranlar %95–97 ve %0’dır).");
+P("Çalışma aynı zamanda bu yaklaşımın sınırlarını da ortaya koymuştur. Küçük modeller Türkçe sözel soruları koda dönüştürmekte zorlanmakta, iki çözüm yolu aynı yanlış cevapta buluşabilmekte ve kullanılan Türkçe veri kümesinin bazı sorularında çeviri kaynaklı cevap hataları bulunmaktadır. Bu bulgular doğrultusunda doğrulama kuralları iyileştirilmiş, sorular beş zorluk seviyesine ayrılmış, çözülemeyen soruları tanıyan bir modül ve kullanıcıya çözümün nasıl yapıldığını gösteren bir web arayüzü geliştirilmiştir.");
+P("Sonraki çalışmalar için şu öneriler sunulmaktadır:");
+MADDE([
+  "v2 ve tuzak test setleriyle deneyin tamamlanması; zorluk seviyelerine göre model farklarının McNemar testiyle sınanması ve çözülemeyen soruları tanıma başarısının yanlış alarm oranıyla birlikte raporlanması önerilmektedir.",
+  "Ekran kartı belleğine sığmayan daha büyük modellerin bulut üzerinden üst sınır referansı olarak denenmesi ve zorluk kuralının bu modellerle bağımsız olarak doğrulanması önerilmektedir.",
+  "Aynı modelin iki çözüm yolunun aynı yanlışta buluşmasını azaltmak için farklı modellerle çapraz doğrulamanın etkisinin ölçülmesi önerilmektedir.",
+  "Serbest yazılan sorulardan fonksiyon ifadesini ve hedef değeri çıkaran bir metin normalizasyon katmanıyla yerine koyma testinin kullanıcı sorularında da uygulanması önerilmektedir.",
+  "Fotoğraftan soru okuma, Türkçe soruların İngilizceye çevrilerek çözülmesi, modelin düşünme modunun etkisi ve farklı sıkıştırma düzeylerinin karşılaştırılması ileride incelenebilecek konulardır.",
+]);
+
+// ======================================================================
+// KAYNAKLAR (alfabetik; 12 pt, 1.0 satır; kaynaklar arasında bir satır; asılı girinti 1 cm)
+// ======================================================================
+H1_NUMARASIZ("KAYNAKLAR");
+[
+  "Anonymous, 2026a, gsm8k_tr-v0.2 [online], Hugging Face, https://huggingface.co/datasets/malhajar/gsm8k_tr-v0.2 [Ziyaret Tarihi: 17 Ekim 2026].",
+  "Anonymous, 2026b, Ollama API [online], GitHub, https://github.com/ollama/ollama/blob/main/docs/api.md [Ziyaret Tarihi: 17 Ekim 2026].",
+  "Cobbe, K., Kosaraju, V., Bavarian, M., Chen, M., Jun, H., Kaiser, L., Plappert, M., Tworek, J., Hilton, J., Nakano, R., Hesse, C. and Schulman, J., 2021, Training verifiers to solve math word problems, ~arXiv preprint~, arXiv:2110.14168.",
+  "Dhuliawala, S., Komeili, M., Xu, J., Raileanu, R., Li, X., Celikyilmaz, A. and Weston, J., 2023, Chain-of-verification reduces hallucination in large language models, ~arXiv preprint~, arXiv:2309.11495.",
+  "Gao, L., Madaan, A., Zhou, S., Alon, U., Liu, P., Yang, Y., Callan, J. and Neubig, G., 2023, PAL: Program-aided language models, ~Proceedings of the 40th International Conference on Machine Learning (ICML 2023)~, Honolulu, 10764-10799.",
+  "Gou, Z., Shao, Z., Gong, Y., Shen, Y., Yang, Y., Huang, M., Duan, N. and Chen, W., 2024, ToRA: A tool-integrated reasoning agent for mathematical problem solving, ~The Twelfth International Conference on Learning Representations (ICLR 2024)~, Vienna.",
+  "Guo, C., Pleiss, G., Sun, Y. and Weinberger, K. Q., 2017, On calibration of modern neural networks, ~Proceedings of the 34th International Conference on Machine Learning (ICML 2017)~, Sydney, 1321-1330.",
+  "Huang, J., Chen, X., Mishra, S., Zheng, H. S., Yu, A. W., Song, X. and Zhou, D., 2024, Large language models cannot self-correct reasoning yet, ~The Twelfth International Conference on Learning Representations (ICLR 2024)~, Vienna.",
+  "Kadavath, S. ve ark., 2022, Language models (mostly) know what they know, ~arXiv preprint~, arXiv:2207.05221.",
+  "Kojima, T., Gu, S. S., Reid, M., Matsuo, Y. and Iwasawa, Y., 2022, Large language models are zero-shot reasoners, ~Advances in Neural Information Processing Systems 35 (NeurIPS 2022)~, New Orleans, 22199-22213.",
+  "Lightman, H., Kosaraju, V., Burda, Y., Edwards, H., Baker, B., Lee, T., Leike, J., Schulman, J., Sutskever, I. and Cobbe, K., 2024, Let's verify step by step, ~The Twelfth International Conference on Learning Representations (ICLR 2024)~, Vienna.",
+  "McNemar, Q., 1947, Note on the sampling error of the difference between correlated proportions or percentages, ~Psychometrika~, 12 (2), 153-157.",
+  "Meurer, A. ve ark., 2017, SymPy: symbolic computing in Python, ~PeerJ Computer Science~, 3, e103.",
+  "Uesato, J., Kushman, N., Kumar, R., Song, F., Siegel, N., Wang, L., Creswell, A., Irving, G. and Higgins, I., 2022, Solving math word problems with process- and outcome-based feedback, ~arXiv preprint~, arXiv:2211.14275.",
+  "Wang, X., Wei, J., Schuurmans, D., Le, Q., Chi, E., Narang, S., Chowdhery, A. and Zhou, D., 2023, Self-consistency improves chain of thought reasoning in language models, ~The Eleventh International Conference on Learning Representations (ICLR 2023)~, Kigali.",
+  "Wei, J., Wang, X., Schuurmans, D., Bosma, M., Ichter, B., Xia, F., Chi, E., Le, Q. and Zhou, D., 2022, Chain-of-thought prompting elicits reasoning in large language models, ~Advances in Neural Information Processing Systems 35 (NeurIPS 2022)~, New Orleans, 24824-24837.",
+  "Weng, Y., Zhu, M., Xia, F., Li, B., He, S., Liu, S., Sun, B., Liu, K. and Zhao, J., 2023, Large language models are better reasoners with self-verification, ~Findings of the Association for Computational Linguistics: EMNLP 2023~, Singapore.",
+  "Wilson, E. B., 1927, Probable inference, the law of succession, and statistical inference, ~Journal of the American Statistical Association~, 22 (158), 209-212.",
+].forEach((k) => govde.push(new Paragraph({ alignment: AlignmentType.JUSTIFIED, spacing: { line: SATIR_10, before: 0, after: SATIR_10 },
+  indent: { left: 567, hanging: 567 }, children: runs(k) })));
+
+// ======================================================================
+// EKLER (her biri ayrı sayfadan)
+// ======================================================================
+function EK(no, baslik) {
+  if (no === 1) govde.push(new Paragraph({ heading: HeadingLevel.HEADING_1, pageBreakBefore: true, children: [new TextRun({ text: "EKLER" })] }));
+  govde.push(new Paragraph({ pageBreakBefore: no > 1, keepNext: true, spacing: { line: SATIR_15, before: 0, after: SATIR_15 },
+    children: runs(`**EK-${no} ${baslik}**`) }));
+}
+EK(1, "PROMPT ŞABLONLARI");
+P("Tüm modellere aynı şablonlar gönderilmiştir. Şablonlardaki {soru} ifadesinin yerine çözülecek soru yerleştirilir. Aşağıda v2 sürümündeki şablonlar verilmiştir; pilot deneyde kullanılan v1 sürümünde “TANIMSIZ” kuralı ve PAL’ın üçüncü örneği yoktur.");
+govde.push(new Paragraph({ spacing: { line: SATIR_15, before: 240 }, children: runs("**Düşünce zinciri (cot ve cot_sc)**") }));
+KOD(`Sen bir matematik öğretmenisin. Soruyu Türkçe olarak adım adım çöz.
+Her adımda yaptığın işlemi kısaca yaz.
+En sonda nihai sayısal cevabı yalnızca \\boxed{} içine yaz. Örnek: \\boxed{42}
+Soru eksik bilgi içeriyorsa, kendi içinde çelişkiliyse ya da tanımlanmamış bir şey soruyorsa
+(ör. hiç verilmemiş bir fonksiyon, gerçek çözümü olmayan bir denklem), sayı uydurma:
+\\boxed{TANIMSIZ} yaz ve nedenini bir cümleyle açıkla.
+Soru: {soru}`);
+govde.push(new Paragraph({ spacing: { line: SATIR_15, before: 240 }, children: runs("**Doğrudan cevap (zero_shot)**") }));
+KOD(`Aşağıdaki matematik sorusunun yalnızca sayısal cevabını ver. Açıklama yazma.
+Cevabı \\boxed{} içine yaz. Örnek: \\boxed{42}
+(TANIMSIZ kuralı cot ile aynıdır)
+Soru: {soru}`);
+govde.push(new Paragraph({ spacing: { line: SATIR_15, before: 240 }, children: runs("**Programla çözme (pal)**") }));
+KOD(`Aşağıdaki matematik sorusunu çözen bir Python programı yaz.
+Kurallar:
+- Yalnızca math, fractions ve sympy kütüphanelerini kullanabilirsin.
+- Sonucu \`cevap\` adlı bir değişkene ata.
+- Kodu tek bir \`\`\`python ... \`\`\` bloğu içinde ver, başka açıklama yazma.
+- Soru eksik, çelişkili ya da tanımsız bir şey soruyorsa cevap = "TANIMSIZ" ata.
+[Örnek 1: sözel problem, Örnek 2: fonksiyon değeri, Örnek 3: SymPy ile denklem çözme]
+Soru: {soru}`);
+EK(2, "TEST SETİ KAYIT BİÇİMİ VE ÖRNEK SORULAR");
+P("Test setlerinde her satır bir soruyu temsil eden bir JSON nesnesidir. Aşağıda v2 setinden bir üretilmiş soru, bir gayriresmî sözel soru ve tuzak setinden bir soru örneği verilmiştir.");
+KOD(`{"id": "u2_0091", "tur": "denklem", "alt_tur": "denklem", "derece": 3, "zorluk": 4,
+ "yazim": "standart", "soru": "f(x) = -x³ + 3x² - 5x + 4 olmak üzere f(a) = -32 ise a değeri kaçtır?",
+ "dogru_cevap": 4, "dogrulama": {"tip": "kok", "ifade": "-x**3 + 3*x**2 - 5*x + 4", "hedef": -32}}
+
+{"id": "s2_0002", "tur": "sozel", "adim": 2, "zorluk": 1, "yazim": "gayriresmi",
+ "soru": "timothynin georgeun sahip oldugu kalemlerin uc kati kadar kalemi var sarahnin ...",
+ "dogru_cevap": 27, "dogrulama": null}
+
+{"id": "t_0001", "tur": "tuzak", "alt_tur": "tanimsiz_fonksiyon", "beklenen": "tanimsiz",
+ "soru": "f(x) = -9x - 1 olduğuna göre g(-2) değeri nedir?", "dogru_cevap": null}`);
+EK(3, "YAZILIMIN KLASÖR YAPISI VE ÇALIŞTIRILMASI");
+P("Yazılımın kaynak kodu, test setleri ve testleri bir yazılım deposunda tutulmaktadır. Veri kümeleri depoya dâhil edilmemiş, bir indirme betiğiyle elde edilmektedir. Klasör yapısı ve temel komutlar aşağıda verilmiştir.");
+KOD(`cozucu/        çekirdek paket: model istemcisi, cevap ayıklama,
+               ön kontrol, açıklama
+  solvers/     beş çözüm yöntemi ve prompt şablonları
+  verifiers/   kod çalıştırma, uzlaşma, yerine koyma, güven skoru
+data/          soru üreticileri, zorluk kuralı, test setleri
+eval/          deney betiği, analiz ve hesap tablosu raporu
+api/, web/     web arayüzü (sunucu ve HTML/CSS/JavaScript)
+tests/         298 otomatik test
+
+# kütüphanelerin kurulumu ve modelin indirilmesi
+pip install -r requirements.txt
+ollama pull qwen3.5:4b
+# testlerin çalıştırılması
+pytest
+# web arayüzü (http://127.0.0.1:8000)
+python -m api.sunucu
+# deney (ilk 20 soru) ve analiz
+python -m eval.calistir --model qwen3.5:4b --yontem cot --n 20
+python -m eval.analiz --sonuclar results/`, "Courier New", 18);
+
+// ======================================================================
+// ÖZGEÇMİŞ (Ek-8; üçüncü şahıs dili)
+// ======================================================================
+function ozgecmis(ad, soyad, no, ilk) {
+  const kisi = [["Adı Soyadı", `${ad} ${soyad}`], ["Uyruğu", "……………………"], ["Doğum Yeri ve Tarihi", "……………………"],
+    ["Telefon", "……………………"], ["Faks", "—"], ["e-mail", "……………………"]];
+  const satir = ([a, b]) => new Paragraph({ spacing: { line: SATIR_15 }, tabStops: [{ type: TabStopType.LEFT, position: 2835 }], children: runs(`${a}\t: ${b}`) });
+  if (ilk) govde.push(new Paragraph({ heading: HeadingLevel.HEADING_1, pageBreakBefore: true, children: [new TextRun({ text: "ÖZGEÇMİŞ" })] }));
+  govde.push(new Paragraph({ pageBreakBefore: !ilk, spacing: { line: SATIR_15, before: ilk ? 0 : 0, after: 120 }, children: runs(`**${ad} ${soyad}**`) }));
+  govde.push(new Paragraph({ spacing: { line: SATIR_15, before: 240 }, children: runs("**KİŞİSEL BİLGİLER**") }));
+  kisi.forEach((k) => govde.push(satir(k)));
+  govde.push(new Paragraph({ spacing: { line: SATIR_15, before: 240 }, children: runs("**EĞİTİM**") }));
+  [["Lise", "……………………"], ["Üniversite", `Selçuk Üniversitesi Teknoloji Fakültesi Bilgisayar Mühendisliği Bölümü, Konya (öğrenci no: ${no})`]]
+    .forEach((k) => govde.push(satir(k)));
+  for (const b of ["İŞ DENEYİMLERİ", "UZMANLIK ALANI", "YABANCI DİLLER", "YAYINLAR"]) {
+    govde.push(new Paragraph({ spacing: { line: SATIR_15, before: 240 }, children: runs(`**${b}**`) }));
+    govde.push(new Paragraph({ spacing: { line: SATIR_15 }, children: runs("……………………") }));
+  }
+  govde.push(new Paragraph({ spacing: { line: SATIR_15, before: 240 }, alignment: AlignmentType.JUSTIFIED, indent: { firstLine: GIRINTI },
+    children: runs(`${ad} ${soyad}, Selçuk Üniversitesi Teknoloji Fakültesi Bilgisayar Mühendisliği Bölümü öğrencisidir. Bu bitirme projesinde yerel büyük dil modelleriyle Türkçe matematik sorularının çözümü ve cevap doğrulama sistemi üzerinde çalışmıştır.`) }));
+}
+OGRENCILER.forEach(([ad, soyad, no], i) => ozgecmis(ad, soyad, no, i === 0));
+
+// ======================================================================
+// BELGE: bölümler ve sayfa numaraları
+// ======================================================================
+const numaraPar = (hiza) => new Paragraph({ alignment: hiza, children: [new TextRun({ children: [PageNumber.CURRENT], font: FONT, size: PUNTO })] });
+const bosUstBilgi = () => ({ default: new Header({ children: [new Paragraph({ children: [] })] }) });
+const bosAltBilgi = () => ({ default: new Footer({ children: [new Paragraph({ children: [] })] }) });
+const sayfa = (numaralar) => ({ page: { size: { width: 11906, height: 16838 }, margin: { top: UST, bottom: ALT, left: SOL, right: SAG },
+  pageNumbers: numaralar } });
+
+const baslikStili = (id, ad, seviye, buyuk) => ({
+  id, name: ad, basedOn: "Normal", next: "Normal", quickFormat: true,
+  run: { font: FONT, size: PUNTO, bold: true, color: "000000", allCaps: false },
+  paragraph: { alignment: AlignmentType.LEFT, outlineLevel: seviye, keepNext: true,
+    spacing: { line: SATIR_15, before: seviye === 0 ? 0 : SATIR_15, after: SATIR_15 } },
+});
+const tocStili = (id, ad, kalin, sol) => ({ id, name: ad, basedOn: "Normal", next: "Normal",
+  run: { font: FONT, size: PUNTO, bold: kalin }, paragraph: { spacing: { line: SATIR_10, before: 0, after: 0 }, indent: { left: sol } } });
+
+const belge = new Document({
+  creator: OGRENCI_ADLARI.join(", "),
+  title: BASLIK,
+  features: { updateFields: true },
+  styles: {
+    default: { document: { run: { font: FONT, size: PUNTO, color: "000000" }, paragraph: { spacing: { line: SATIR_15, before: 0, after: 0 } } } },
+    paragraphStyles: [
+      baslikStili("Heading1", "Heading 1", 0), baslikStili("Heading2", "Heading 2", 1), baslikStili("Heading3", "Heading 3", 2),
+      { id: "OzelBaslik", name: "Özel Sayfa Başlığı", basedOn: "Normal", next: "Normal", quickFormat: true,
+        run: { font: FONT, size: PUNTO, bold: true, color: "000000" },
+        paragraph: { alignment: AlignmentType.CENTER, outlineLevel: 0, spacing: { line: SATIR_10, before: 0, after: 240 } } },
+      tocStili("TOC1", "toc 1", true, 0), tocStili("TOC2", "toc 2", false, 284), tocStili("TOC3", "toc 3", false, 567),
+    ],
+  },
+  numbering: { config: [
+    { reference: "madde", levels: [{ level: 0, format: LevelFormat.BULLET, text: "\u2022", alignment: AlignmentType.LEFT,
+      style: { paragraph: { indent: { left: 709, hanging: 357 } }, run: { font: FONT } } }] },
+    { reference: "sira", levels: [{ level: 0, format: LevelFormat.DECIMAL, text: "%1.", alignment: AlignmentType.LEFT,
+      style: { paragraph: { indent: { left: 709, hanging: 357 } }, run: { font: FONT } } }] },
+  ] },
+  sections: [
+    // Dış kapak: numarasız, sayılmaz
+    { properties: sayfa({ start: 1, formatType: NumberFormat.LOWER_ROMAN }), headers: bosUstBilgi(), footers: bosAltBilgi(), children: disKapak },
+    // İç kapak (i) ve onay (ii): numara yazılmaz
+    { properties: sayfa({ start: 1, formatType: NumberFormat.LOWER_ROMAN }), headers: bosUstBilgi(), footers: bosAltBilgi(), children: icKapak },
+    { properties: sayfa({ formatType: NumberFormat.LOWER_ROMAN }), headers: bosUstBilgi(), footers: bosAltBilgi(), children: onay },
+    // Proje bildirimi (iii) → simgeler: küçük Roma rakamı, alt orta, 12 pt
+    ...[bildirim, ozet, abstract, onsoz, icindekiler, simgeler].map((ogeler, i) => ({
+      properties: sayfa(i === 0 ? { start: 3, formatType: NumberFormat.LOWER_ROMAN } : { formatType: NumberFormat.LOWER_ROMAN }),
+      headers: bosUstBilgi(), footers: { default: new Footer({ children: [numaraPar(AlignmentType.CENTER)] }) }, children: ogeler })),
+    // Ana metin: 1, 2, 3 … üst sağ
+    { properties: sayfa({ start: 1, formatType: NumberFormat.DECIMAL }),
+      headers: { default: new Header({ children: [numaraPar(AlignmentType.RIGHT)] }) }, footers: bosAltBilgi(),
+      children: govde },
+  ],
+});
+
+function jszipBul() {
+  try { return require("jszip"); } catch (e) {
+    return require(require.resolve("jszip", { paths: [path.dirname(require.resolve("docx"))] }));
+  }
+}
+const cikti = process.argv[2] || path.join(__dirname, "Bitirme_Projesi_Raporu.docx");
+Packer.toBuffer(belge).then(async (buf) => {
+  // ilk ana metin paragrafı sayfa sonuyla başlamasın (bölüm zaten yeni sayfada başlar)
+  const zip = await jszipBul().loadAsync(buf);
+  let xml = await zip.file("word/document.xml").async("string");
+  xml = xml.replace(/<w:pBdr>(<w:top [^>]*\/>)(<w:bottom [^>]*\/>)(<w:left [^>]*\/>)(<w:right [^>]*\/>)<\/w:pBdr>/g,
+    (m, t, b, l, r) => `<w:pBdr>${t}${l}${b}${r}</w:pBdr>`);
+  zip.file("word/document.xml", xml);
+  fs.writeFileSync(cikti, await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }));
+  console.log("yazildi:", cikti, "| şekil/çizelge/denklem bölüm sayacı:", bolum);
+});

@@ -106,7 +106,7 @@ Grafikler renksiz basılabilmesi için gri ton ve desenle çizilir. Aynı grafik
 `data/test_v2.jsonl`: 150 sözel + 150 üretilmiş soru; **5 zorluk seviyesinin her birinde 30 + 30**.
 Her seviyede sözel ve üretilmiş soruların yarısı gayriresmî yazımlıdır (yazım zorluktan bağımsız
 tutulur). Gayriresmî sözel sorular Türkçe karaktersiz, küçük harfli ve noktalamasızdır
-("timothynin george un sahip oldugu kalemlerin uc kati kadar kalemi var ...").
+("timothynin georgeun sahip oldugu kalemlerin uc kati kadar kalemi var ...").
 
 | Zorluk | Sözel (gsm8k_tr) | Üretilmiş |
 |---|---|---|
@@ -162,6 +162,53 @@ ollama.com'da listelenir. Model adını `--model` listesine eklemek yeterlidir. 
 zaman aşımı gibi geçici hatalar kayda geçer ama tamamlanmış sayılmaz; aynı komut tekrar
 çalıştırılınca bu sorular yeniden denenir.
 
+## 5c. Ana set: 4 konu × 3 zorluk (asıl deney)
+
+Pilot ve v2 setlerinden sonra asıl deney seti: **sözel problem, denklem, fonksiyon ve sayılar**
+konularının her birinde **Kolay / Orta / Zor** seviyeleri, her hücrede 100–150 soru (toplam 1.200–1.500).
+Zorluk ekipçe **elle** etiketlenir ("Veri Seti Etiketleme Kılavuzu": kaç adım ve kaç kavram gerektiği;
+kaba ölçü kolay = ortaokul, orta = lise, zor = yarışma). Model sonuçlarına bakılmaz.
+
+**1. Etiketleme dosyaları.** `etiketleme/` klasörüne konur (soru metinleri içerdiği için depoya girmez):
+
+```
+etiketleme/etiketleme_sozel.xlsx      etiketleme_denklem.xlsx
+etiketleme/etiketleme_fonksiyon.xlsx  etiketleme_sayilar.xlsx
+etiketleme/ceviriler.csv              (isteğe bağlı: soru_id, soru_tr — sonradan çevrilen sorular)
+```
+
+Sütunlar: `soru_id, konu, soru_tr, soru_en, cevap, bizim_zorluk, etiketleyen, notlar`.
+`notlar` sütununda "konu dışı", "kararsız" veya "cevap şüpheli" yazan sorular sete alınmaz.
+
+**2. İki etiketleyicinin uyumu** (ortak 100 soru; Cohen kappa, ağırlıklı kappa, karışıklık tablosu):
+
+```powershell
+python -m data.etiket_uyumu etiketleme\ali\etiketleme_sozel.xlsx etiketleme\ikbal\etiketleme_sozel.xlsx --cikti anlasmazliklar.csv
+```
+
+**3. Seti kurma** (her hücreden sabit tohumla en fazla N soru; Türkçesi olanlar önce seçilir):
+
+```powershell
+python -m data.ana_set_olustur --hucre 150
+```
+
+Çıktılar: `data/ana_set.jsonl` (deney seti; `zorluk` 1–3, `zorluk_etiket` Kolay/Orta/Zor),
+`data/ana_set_secim.csv` (seçilen soruların listesi), `data/ana_set_ceviri_bekleyen.csv`
+(Türkçesi henüz olmayanlar; çevrilince `ceviriler.csv`'ye eklenip komut tekrar çalıştırılır).
+Komut her hücrede kaç soru olduğunu ve eksik kalan hücreleri yazdırır.
+
+**4. Deney ve analiz.** Kılavuzdaki 1. aşama için her hücreden ilk 50 soru:
+
+```powershell
+python -m eval.calistir --model hepsi --yontem hepsi --veri data\ana_set.jsonl --cikti results\ana --hucre 50
+python -m eval.analiz --sonuclar results\ana
+```
+
+Analiz ana sette ek olarak `konu_zorluk.csv` / `konu_zorluk.png` (hangi model hangi konuda ve hangi
+zorlukta takılıyor) üretir; grafik ve Excel'deki zorluk adları Kolay / Orta / Zor olarak gösterilir.
+Excel dosyasında **Konu × Zorluk** sayfası vardır. Web arayüzünde test setinden soru getirirken
+"Ana set" seçilip konu ve zorluk filtrelenebilir.
+
 ## 6. Arayüz
 
 **Web arayüzü (önerilen, HTML/CSS/JS):**
@@ -199,7 +246,8 @@ cozucu/            çekirdek paket
   aciklama.py      çözümü adımlara bölme ve "sade dille açıkla"
   solvers/         5 yöntem, ortak arayüz coz(model, soru, ornek) -> dict; promptlar.py
   verifiers/       kod sandbox'ı, uzlaşma, yerine koyma, güven skoru
-data/              soru üreticiler (pilot, v2, tuzak), zorluk kuralı, test setleri
+data/              soru üreticiler (pilot, v2, tuzak), zorluk kuralı, test setleri,
+                   ana set kurma (ana_set_olustur.py) ve etiket uyumu (etiket_uyumu.py)
 eval/              deney betiği, analiz, Excel raporu
 api/ + web/        web arayüzü (FastAPI + HTML/CSS/JS)
 app/               Streamlit arayüzü

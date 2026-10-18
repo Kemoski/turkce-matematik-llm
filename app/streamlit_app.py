@@ -29,9 +29,10 @@ YONTEM_ACIKLAMALARI = {
     "pal_dogrulama": "CoT + PAL + uzlaşma + yerine koyma + güven skoru, 2 çağrı",
 }
 GUVEN_ROZETLERI = {"yuksek": "🟢 Yüksek güven", "orta": "🟡 Orta güven", "dusuk": "🔴 Düşük güven"}
-TUR_ADLARI = {"sozel": "Sözel", "fonksiyon": "Fonksiyon", "denklem": "Denklem"}
+TUR_ADLARI = {"sozel": "Sözel", "fonksiyon": "Fonksiyon", "denklem": "Denklem", "sayilar": "Sayılar"}
 VERI_SECENEKLERI = {
     "Pilot test seti (100 soru)": ayarlar.PILOT_SET,
+    "Ana set (4 konu × 3 zorluk)": ayarlar.ANA_SET,
     "gsm8k_tr_v02 (1317 soru)": ayarlar.VERI_KOK / "gsm8k_tr_v02",
 }
 DEMO_SORUSU = "fx fonksiyonu x^2 + 3X + 5'tir, f(4) kaçtır?"
@@ -252,7 +253,7 @@ with sekme_sonuc:
         GRAFIK_SECENEKLERI = {
             "Doğruluk: yöntem × model": lambda: analiz.dogruluk_grafigi(ozet),
             "Doğruluk: soru türüne göre": lambda: analiz.kirilim_grafigi(
-                kayitlar, "tur", ["sozel", "fonksiyon", "denklem"], "Soru türüne göre doğruluk"),
+                kayitlar, "tur", ["sozel", "denklem", "fonksiyon", "sayilar"], "Soru türüne göre doğruluk"),
             "Doğruluk: yazım biçimine göre": lambda: analiz.kirilim_grafigi(
                 kayitlar, "yazim", ["standart", "gayriresmi"], "Yazım biçimine göre doğruluk"),
             "Güven etiketine göre doğruluk": lambda: analiz.guven_grafigi(tablolar["guven_gruplari"]),

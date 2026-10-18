@@ -66,7 +66,8 @@ def hesapla(formul: str, k: pd.DataFrame, ws) -> float | str:
 
 def test_sayfalar_var(kitap):
     wb, _ = kitap
-    assert wb.sheetnames[:5] == ["Açıklama", "Özet", "Zorluk", "Soru Matrisi", "Kayıtlar"]
+    # sentetik sonuçlarda birden fazla soru türü var → konu × zorluk sayfası da oluşur
+    assert wb.sheetnames[:6] == ["Açıklama", "Özet", "Zorluk", "Konu × Zorluk", "Soru Matrisi", "Kayıtlar"]
     assert wb.calculation.fullCalcOnLoad is True
 
 

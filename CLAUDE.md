@@ -25,6 +25,7 @@ Projenin bilimsel katkısı: **Hangi model + hangi yöntem kombinasyonu Türkçe
 - Veri setlerini indiren betik hazır: `indir.py` (proje kökünde; veriler `veri_setleri/` altına iner).
 - Basit bir pilot arayüz hazır: `pilot_app/` (tek model, CoT benzeri tek prompt, cevap karşılaştırma, toplu test). **Bu kod temel alınacak ve genişletilecek; sıfırdan yazılmayacak.**
 - **Güncel not (Ekim 2026):** `pilot_app/` klasörü hiçbir yerde bulunamadı; `cozucu/cevap.py`, `model_client.py`, `veri.py` ve arayüz bu belgedeki kurallara göre sıfırdan yazıldı (M0). Uygulanan planın ötesindeki değişiklikler (v2 zorluk seti, prompt v2, tuzak sorular, Excel çıktısı) README'de anlatılır.
+- **Ana set (Ekim 2026):** Asıl deney seti 4 konu (sözel, denklem, fonksiyon, sayılar) × 3 zorluk (Kolay/Orta/Zor), hücre başına 100–150 soru. Zorluk ekipçe elle etiketlenir (Veri Seti Etiketleme Kılavuzu); Excel'ler `etiketleme/` klasöründe durur ve depoya girmez. Set `python -m data.ana_set_olustur` ile `data/ana_set.jsonl` olarak kurulur, etiketleyiciler arası uyum `python -m data.etiket_uyumu` ile ölçülür. Ayrıntılar README §5c.
 - **Hocanın istediği: 1 hafta içinde çalışan bir pilot.** Kapsam Bölüm 4'te tanımlı. Pilot dışındaki işler Bölüm 13'te.
 
 ---

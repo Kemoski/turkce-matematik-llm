@@ -6,6 +6,9 @@ PROJE_KOK = Path(__file__).resolve().parent.parent
 VERI_KOK = PROJE_KOK / "veri_setleri"
 GSM8K_TR_V02 = VERI_KOK / "gsm8k_tr_v02" / "data" / "test-00000-of-00001.parquet"
 PILOT_SET = PROJE_KOK / "data" / "pilot_test.jsonl"
+# Ana set: 4 konu × 3 zorluk, elle etiketlenmiş Excel'lerden kurulur (data/ana_set_olustur.py)
+ANA_SET = PROJE_KOK / "data" / "ana_set.jsonl"
+ETIKET_KLASORU = PROJE_KOK / "etiketleme"  # etiketleme_*.xlsx; soru metinleri içerdiği için depoya girmez
 SONUC_KLASORU = PROJE_KOK / "results"
 
 # --- Ollama ---

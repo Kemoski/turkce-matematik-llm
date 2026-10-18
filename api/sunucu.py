@@ -10,7 +10,8 @@ Uç noktalar:
   GET  /api/yontemler                yöntemler ve kısa açıklamaları
   POST /api/coz                      {model, yontem, soru, sicaklik?, ornek_id?} → çözüm + adımlar
   POST /api/acikla                   {model, soru, sonuc} → sade dille açıklama (ek model çağrısı)
-  GET  /api/test-sorusu              ?veri=pilot|v2&zorluk=&tur= → test setinden rastgele soru
+  GET  /api/test-sorusu              ?veri=ana|v2|pilot|tuzak&zorluk=&tur= → test setinden rastgele soru
+  GET  /api/veri-bilgisi             ?veri= → setteki zorluk seviyeleri (adlarıyla) ve soru türleri
   GET  /api/sonuclar/klasorler       results/ ve kayıt içeren alt klasörleri
   GET  /api/sonuclar?klasor=         özet, zorluk özeti, güven grupları, tanımsız tespiti, soru matrisi
   GET  /api/grafik?klasor=&ad=       analiz grafiği (PNG)
@@ -39,7 +40,7 @@ from cozucu.solvers import YONTEMLER
 from cozucu.veri import jsonl_oku
 
 WEB_KLASORU = ayarlar.PROJE_KOK / "web"
-VERI_SETLERI = {"pilot": ayarlar.PILOT_SET, "v2": ayarlar.PROJE_KOK / "data" / "test_v2.jsonl",
+VERI_SETLERI = {"ana": ayarlar.ANA_SET, "pilot": ayarlar.PILOT_SET, "v2": ayarlar.PROJE_KOK / "data" / "test_v2.jsonl",
                 "tuzak": ayarlar.PROJE_KOK / "data" / "tuzak_sorular.jsonl"}
 YONTEM_ACIKLAMALARI = {
     "zero_shot": ("Doğrudan cevap", "Model yalnızca sayıyı yazar, hesap göstermez. En hızlı, en az doğru."),
@@ -155,7 +156,23 @@ def test_sorusu(veri: str = "v2", zorluk: int | None = None, tur: str | None = N
     if not sorular:
         raise HTTPException(404, "Bu filtreyle soru yok")
     q = random.choice(sorular)
-    return {k: q.get(k) for k in ("id", "soru", "tur", "alt_tur", "zorluk", "yazim", "dogru_cevap", "beklenen")} | {"veri": veri}
+    alanlar = ("id", "soru", "tur", "alt_tur", "zorluk", "zorluk_etiket", "yazim", "dogru_cevap", "beklenen")
+    return {k: q.get(k) for k in alanlar} | {"veri": veri}
+
+
+@uygulama.get("/api/veri-bilgisi")
+def veri_bilgisi(veri: str = "v2"):
+    """Arayüzdeki filtreler için: setteki zorluk seviyeleri (varsa adlarıyla) ve soru türleri."""
+    if veri not in VERI_SETLERI or not VERI_SETLERI[veri].exists():
+        raise HTTPException(404, f"Veri seti yok: {veri}")
+    sorular = jsonl_oku(VERI_SETLERI[veri])
+    seviyeler = {}
+    for q in sorular:
+        if q.get("zorluk") is not None:
+            seviyeler.setdefault(int(q["zorluk"]), q.get("zorluk_etiket") or str(q["zorluk"]))
+    return {"soru": len(sorular),
+            "zorluklar": [{"deger": z, "ad": seviyeler[z]} for z in sorted(seviyeler)],
+            "turler": sorted({q["tur"] for q in sorular if q.get("tur")})}
 
 
 # ---------- Sonuçlar ----------
@@ -197,7 +214,7 @@ def sonuclar(klasor: str | None = None):
     }
 
 
-GRAFIK_ADLARI = ["zorluk_egrisi", "dogruluk_cubuk", "kirilim_alt_tur", "kirilim_tur", "kirilim_yazim",
+GRAFIK_ADLARI = ["konu_zorluk", "zorluk_egrisi", "dogruluk_cubuk", "kirilim_alt_tur", "kirilim_tur", "kirilim_yazim",
                  "guven_dogruluk", "kalibrasyon", "soru_haritasi", "sure_dogruluk", "sure_dagilimi", "token"]
 
 

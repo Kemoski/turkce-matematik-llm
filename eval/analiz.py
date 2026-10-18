@@ -5,7 +5,7 @@ Deney sonuçlarının analizi (CLAUDE.md §8.5).
 
 Üretilenler (varsayılan results/analiz/):
   ozet.csv            model × yöntem: n, doğruluk, %95 Wilson aralığı, süre, token, PAL kod hata oranı
-  kirilim_tur.csv     doğruluk, soru türüne göre (sözel / fonksiyon / denklem)
+  kirilim_tur.csv     doğruluk, soru türüne göre (sözel / denklem / fonksiyon / sayılar)
   kirilim_yazim.csv   doğruluk, yazıma göre (standart / gayriresmî)
   guven_gruplari.csv  güven etiketine göre doğruluk — doğrulamanın işe yaradığının kanıtı
   ece.csv             beklenen kalibrasyon hatası (guven_skoru, 5 kutu)
@@ -23,6 +23,9 @@ Sonuçlarda zorluk alanı varsa (v2 seti) ek olarak:
   mcnemar.csv         model çiftleri arası anlamlılık testi (yöntem ve zorluk bazında)
   soru_matrisi.csv    her soru × her model/yöntem: doğru (1/0), cevap, süre (Excel'de açılır)
   zorluk_egrisi.png, kirilim_alt_tur.png, soru_haritasi.png
+Birden fazla soru türü ve zorluk varsa (ana set: 4 konu × Kolay/Orta/Zor):
+  konu_zorluk.csv     model × yöntem × konu × zorluk: n, doğruluk, %95 Wilson aralığı
+  konu_zorluk.png     satırlar yöntem, sütunlar konu; x = zorluk, her model bir çizgi
 karsilastirma.xlsx    Excel: özet, zorluğa göre karşılaştırma, soru bazında ✓/✗ matrisi (eval/excel_rapor.py)
 Sonuçlarda tuzak (çözülemez) sorular varsa doğruluk tablolarına katılmaz; ayrıca:
   tanimsiz_tespiti.csv  tuzak yakalama oranı (türe göre) ve normal sorularda yanlış alarm oranı
@@ -46,7 +49,8 @@ from cozucu.veri import jsonl_oku
 YONTEM_SIRASI = ["zero_shot", "cot", "cot_sc", "pal", "pal_dogrulama"]
 GUVEN_SIRASI = ["yuksek", "orta", "dusuk"]
 PAL_YONTEMLERI = ["pal", "pal_dogrulama"]
-EKSEN_ETIKETLERI = {"sozel": "Sözel", "fonksiyon": "Fonksiyon", "denklem": "Denklem",
+TUR_SIRASI = ["sozel", "denklem", "fonksiyon", "sayilar"]
+EKSEN_ETIKETLERI = {"sozel": "Sözel", "fonksiyon": "Fonksiyon", "denklem": "Denklem", "sayilar": "Sayılar",
                     "standart": "Standart", "gayriresmi": "Gayriresmî", "deger": "Değer",
                     "ters": "Ters fonk.", "bileske": "Bileşke", "bileske_denklem": "Bileşke denk."}
 # Rapor renksiz basılacağı için seriler gri ton + desen + işaretle ayrılır.
@@ -92,7 +96,7 @@ def yukle(klasor: Path) -> pd.DataFrame:
         raise FileNotFoundError(f"{klasor} içinde sonuç kaydı (*.jsonl) yok")
     df = pd.DataFrame(satirlar)
     for alan in ("guven", "guven_skoru", "kod_hatasi", "kod", "tur", "yazim", "token", "sure_sn",
-                 "alt_tur", "derece", "zorluk", "tahmin", "dogru_cevap", "tanimsiz", "soru"):
+                 "alt_tur", "derece", "zorluk", "zorluk_etiket", "tahmin", "dogru_cevap", "tanimsiz", "soru"):
         if alan not in df:
             df[alan] = None
     df["tanimsiz"] = df["tanimsiz"].astype(object).where(df["tanimsiz"].notna(), False).astype(bool)  # eski (v1) kayıtlarda alan yok
@@ -410,14 +414,46 @@ def zorluk_var_mi(df: pd.DataFrame) -> bool:
     return df["zorluk"].notna().any()
 
 
+def zorluk_etiketleri(df: pd.DataFrame) -> dict[int, str]:
+    """Kayıtlarda zorluk_etiket varsa (ana set: 1 = Kolay, 2 = Orta, 3 = Zor) sayı → ad eşlemesi."""
+    if "zorluk_etiket" not in df:
+        return {}
+    v = df.dropna(subset=["zorluk", "zorluk_etiket"]).drop_duplicates("zorluk")
+    return {int(z): str(e) for z, e in zip(v["zorluk"], v["zorluk_etiket"])}
+
+
+def zorluk_adi(z, etiketler: dict[int, str]) -> str:
+    return etiketler.get(int(z), f"Zorluk {int(z)}")
+
+
+def konu_zorluk(df: pd.DataFrame) -> pd.DataFrame:
+    """Model × yöntem × konu × zorluk: hangi model hangi konuda ve hangi zorlukta takılıyor."""
+    v = df.dropna(subset=["zorluk", "tur"])
+    satirlar = []
+    for (model, yontem, tur, zorluk), g in v.groupby(["model", "yontem", "tur", "zorluk"]):
+        n, dogru = len(g), int(g["dogru_mu"].sum())
+        alt, ust = wilson(dogru, n)
+        satirlar.append({"model": model, "yontem": yontem, "tur": tur, "zorluk": int(zorluk), "n": n,
+                         "dogru": dogru, "dogruluk": round(dogru / n * 100, 1),
+                         "ga_alt": round(alt * 100, 1), "ga_ust": round(ust * 100, 1)})
+    tablo = pd.DataFrame(satirlar)
+    if tablo.empty:
+        return tablo
+    tablo["_t"] = tablo["tur"].map({t: i for i, t in enumerate(TUR_SIRASI)}).fillna(99)
+    tablo = _sirala(tablo.sort_values(["_t", "zorluk"], kind="stable")).drop(columns="_t")
+    return tablo.reset_index(drop=True)
+
+
 def model_ozeti(df: pd.DataFrame) -> pd.DataFrame:
     """Model × yöntem × zorluk: kaç soru, kaçı doğru, toplam ve ortalama süre."""
     v = df.dropna(subset=["zorluk"]).assign(sure_sn=lambda d: pd.to_numeric(d["sure_sn"], errors="coerce"))
+    etiketler = zorluk_etiketleri(df)
     satirlar = []
     for (model, yontem, zorluk), g in v.groupby(["model", "yontem", "zorluk"]):
         n, dogru = len(g), int(g["dogru_mu"].sum())
         alt, ust = wilson(dogru, n)
-        satirlar.append({"model": model, "yontem": yontem, "zorluk": int(zorluk), "n": n, "dogru": dogru,
+        satirlar.append({"model": model, "yontem": yontem, "zorluk": int(zorluk),
+                         "zorluk_etiket": etiketler.get(int(zorluk)), "n": n, "dogru": dogru,
                          "dogruluk": round(dogru / n * 100, 1), "ga_alt": round(alt * 100, 1),
                          "ga_ust": round(ust * 100, 1), "toplam_sure_dk": round(g["sure_sn"].sum() / 60, 1),
                          "ort_sure_sn": round(g["sure_sn"].mean(), 2)})
@@ -427,7 +463,7 @@ def model_ozeti(df: pd.DataFrame) -> pd.DataFrame:
 def soru_matrisi(df: pd.DataFrame) -> pd.DataFrame:
     """Her satır bir soru; her model/yöntem için doğru (1/0), cevap ve süre sütunları."""
     bilgi = (df.sort_values("id").drop_duplicates("id")
-             .set_index("id")[["tur", "alt_tur", "derece", "zorluk", "yazim", "dogru_cevap", "soru"]])
+             .set_index("id")[["tur", "alt_tur", "derece", "zorluk", "zorluk_etiket", "yazim", "dogru_cevap", "soru"]])
     parcalar = [bilgi]
     for (model, yontem), g in _sirala(df).groupby(["model", "yontem"], sort=False):
         g = g.set_index("id")
@@ -481,8 +517,9 @@ def mcnemar_tablosu(df: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(satirlar)
 
 
-def zorluk_egrisi_grafigi(ozet_z: pd.DataFrame) -> Figure | None:
-    """Her yöntem ayrı panel: x = zorluk 1–5, y = doğruluk; her model bir çizgi (hata çubuğu: Wilson)."""
+def zorluk_egrisi_grafigi(ozet_z: pd.DataFrame, etiketler: dict[int, str] | None = None) -> Figure | None:
+    """Her yöntem ayrı panel: x = zorluk (1–5 ya da Kolay/Orta/Zor), y = doğruluk; her model bir çizgi."""
+    etiketler = etiketler or {}
     if ozet_z.empty:
         return None
     yontemler = _mevcut_yontemler(ozet_z)
@@ -500,7 +537,8 @@ def zorluk_egrisi_grafigi(ozet_z: pd.DataFrame) -> Figure | None:
                         markerfacecolor=GRI_TONLAR[(i + 1) % len(GRI_TONLAR)], markeredgecolor="black",
                         elinewidth=0.7, label=model)
         ax.set_title(yontem, fontsize=10)
-        ax.set_xticks(range(1, 6))
+        seviyeler = sorted(int(z) for z in ozet_z["zorluk"].unique())
+        ax.set_xticks(seviyeler, [etiketler.get(z, str(z)) for z in seviyeler])
         ax.set_xlabel("Zorluk")
         ax.set_ylim(0, 105)
         _eksen_sade(ax)
@@ -514,7 +552,51 @@ def zorluk_egrisi_grafigi(ozet_z: pd.DataFrame) -> Figure | None:
     return fig
 
 
-def soru_haritasi_grafigi(matris: pd.DataFrame) -> Figure | None:
+def konu_zorluk_grafigi(tablo: pd.DataFrame | None, etiketler: dict[int, str] | None = None) -> Figure | None:
+    """
+    Satırlar yöntemler, sütunlar konular; x = zorluk, y = doğruluk, her model bir çizgi.
+    Ana setin temel sorusu: hangi model hangi konuda ve hangi zorlukta takılıyor?
+    """
+    if tablo is None or tablo.empty or tablo["tur"].nunique() < 2:
+        return None
+    etiketler = etiketler or {}
+    turler = [t for t in TUR_SIRASI if t in set(tablo["tur"])] + sorted(set(tablo["tur"]) - set(TUR_SIRASI))
+    yontemler = _mevcut_yontemler(tablo)
+    seviyeler = sorted(int(z) for z in tablo["zorluk"].unique())
+    fig, eksenler = plt.subplots(len(yontemler), len(turler),
+                                 figsize=(3.2 * len(turler), 2.7 * len(yontemler) + 0.8),
+                                 sharex=True, sharey=True, squeeze=False)
+    for r, yontem in enumerate(yontemler):
+        for c, tur in enumerate(turler):
+            ax = eksenler[r][c]
+            alt = tablo[(tablo["yontem"] == yontem) & (tablo["tur"] == tur)]
+            for i, (model, g) in enumerate(alt.groupby("model")):
+                g = g.sort_values("zorluk")
+                ax.plot(g["zorluk"], g["dogruluk"], marker=ISARETLER[i % len(ISARETLER)], color="black",
+                        linestyle=["-", "--", ":", "-."][i % 4],
+                        markerfacecolor=GRI_TONLAR[(i + 1) % len(GRI_TONLAR)],
+                        markeredgecolor="black", linewidth=1.1, label=model)
+            ax.set_ylim(0, 105)
+            ax.set_xticks(seviyeler, [etiketler.get(z, str(z)) for z in seviyeler])
+            if r == 0:
+                ax.set_title(EKSEN_ETIKETLERI.get(tur, tur), fontsize=10)
+            if c == 0:
+                ax.set_ylabel(f"{yontem}" + chr(10) + "Doğruluk (%)", fontsize=9)
+            _eksen_sade(ax)
+    tutamaclar, adlar = [], []
+    for ax in eksenler.flat:
+        for h, a in zip(*ax.get_legend_handles_labels()):
+            if a not in adlar:
+                tutamaclar.append(h)
+                adlar.append(a)
+    fig.suptitle("Konu ve zorluğa göre doğruluk")
+    fig.tight_layout()
+    fig.legend(tutamaclar, adlar, title="Model", frameon=False, ncols=max(len(adlar), 1),
+               loc="upper center", bbox_to_anchor=(0.5, 0.0))
+    return fig
+
+
+def soru_haritasi_grafigi(matris: pd.DataFrame, etiketler: dict[int, str] | None = None) -> Figure | None:
     """Satırlar sorular (zorluğa göre sıralı), sütunlar model/yöntem; siyah = doğru, beyaz = yanlış."""
     sutunlar = [c for c in matris.columns if c.endswith(" doğru")]
     if not sutunlar or matris.empty:
@@ -535,7 +617,7 @@ def soru_haritasi_grafigi(matris: pd.DataFrame) -> Figure | None:
     baslar = [0] + sinirlar
     bitisler = sinirlar + [len(zorluk)]
     ax.set_yticks([(b + e - 1) / 2 for b, e in zip(baslar, bitisler)],
-                  [f"Zorluk {int(zorluk[b])}\n(n={e - b})" if zorluk[b] else f"—\n(n={e - b})"
+                  [f"{zorluk_adi(zorluk[b], etiketler or {})}\n(n={e - b})" if zorluk[b] else f"—\n(n={e - b})"
                    for b, e in zip(baslar, bitisler)], fontsize=8)
     ax.set_title("Soru bazında sonuçlar (siyah = doğru, beyaz = yanlış)", fontsize=10)
     fig.tight_layout()
@@ -547,7 +629,7 @@ def grafikler(df: pd.DataFrame, tablolar: dict[str, pd.DataFrame]) -> dict[str, 
     """Tüm grafikleri {dosya_adı: Figure} olarak üretir; verisi olmayanlar atlanır."""
     adaylar = {
         "dogruluk_cubuk": dogruluk_grafigi(tablolar["ozet"]),
-        "kirilim_tur": kirilim_grafigi(df, "tur", ["sozel", "fonksiyon", "denklem"],
+        "kirilim_tur": kirilim_grafigi(df, "tur", TUR_SIRASI,
                                        "Soru türüne göre doğruluk"),
         "kirilim_yazim": kirilim_grafigi(df, "yazim", ["standart", "gayriresmi"],
                                          "Yazım biçimine göre doğruluk"),
@@ -557,12 +639,14 @@ def grafikler(df: pd.DataFrame, tablolar: dict[str, pd.DataFrame]) -> dict[str, 
         "sure_dagilimi": sure_dagilimi_grafigi(df),
         "token": token_grafigi(tablolar["ozet"]),
     }
-    if "model_ozeti" in tablolar:  # zorluk bilgisi olan (v2) sonuçlar
-        adaylar["zorluk_egrisi"] = zorluk_egrisi_grafigi(tablolar["model_ozeti"])
+    if "model_ozeti" in tablolar:  # zorluk bilgisi olan (v2 / ana set) sonuçlar
+        etiketler = zorluk_etiketleri(df)
+        adaylar["zorluk_egrisi"] = zorluk_egrisi_grafigi(tablolar["model_ozeti"], etiketler)
+        adaylar["konu_zorluk"] = konu_zorluk_grafigi(tablolar.get("konu_zorluk"), etiketler)
         adaylar["kirilim_alt_tur"] = kirilim_grafigi(
             df, "alt_tur", ["sozel", "deger", "denklem", "ters", "bileske", "bileske_denklem"],
             "Soru tipine göre doğruluk")
-        adaylar["soru_haritasi"] = soru_haritasi_grafigi(tablolar["soru_matrisi"])
+        adaylar["soru_haritasi"] = soru_haritasi_grafigi(tablolar["soru_matrisi"], etiketler)
     return {ad: fig for ad, fig in adaylar.items() if fig is not None}
 
 
@@ -613,6 +697,8 @@ def tablolari_hesapla(df: pd.DataFrame) -> dict[str, pd.DataFrame]:
             "mcnemar": mcnemar_tablosu(df),
             "soru_matrisi": soru_matrisi(df),
         })
+        if df["tur"].dropna().nunique() > 1:
+            tablolar["konu_zorluk"] = konu_zorluk(df)
     if (tum["tur"] == "tuzak").any():
         tablolar["tanimsiz_tespiti"] = tanimsiz_tespiti(tum)
     return tablolar
@@ -644,7 +730,7 @@ def main(argv: list[str] | None = None) -> None:
     tablolar = analiz_et(args.sonuclar, args.cikti)
     with pd.option_context("display.width", 200, "display.max_columns", 20):
         for ad in ("ozet", "kirilim_tur", "kirilim_yazim", "guven_gruplari", "ece",
-                   "kirilim_zorluk", "kirilim_alt_tur", "mcnemar", "supheli_etiketler",
+                   "kirilim_zorluk", "konu_zorluk", "kirilim_alt_tur", "mcnemar", "supheli_etiketler",
                    "tanimsiz_tespiti"):
             if ad not in tablolar:
                 continue

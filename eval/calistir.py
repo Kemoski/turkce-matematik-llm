@@ -8,6 +8,10 @@ Deney betiği: model × yöntem × soru matrisini çalıştırır, her soruyu JS
 Kaldığı yerden devam eder: results/ altındaki tüm kayıtlarda aynı (id, model, yontem)
 varsa soru atlanır. Geçici hatayla (bağlantı, zaman aşımı, 429/5xx) biten kayıtlar tamamlanmış
 sayılmaz, tekrar denenir. v2 seti için ayrı klasör önerilir: --veri data/test_v2.jsonl --cikti results/v2
+
+Ana set (4 konu × Kolay/Orta/Zor; data/ana_set_olustur.py ile kurulur):
+    python -m eval.calistir --model hepsi --yontem hepsi --veri data/ana_set.jsonl --cikti results/ana --hucre 50
+--hucre N her (konu, zorluk) hücresinden ilk N soruyu alır (kılavuzdaki 1. aşama: hücre başına 50 soru).
 """
 import argparse
 import json
@@ -36,7 +40,8 @@ KAYIT_ALANLARI = ["tanimsiz", "on_kontrol", "kod", "kod_hatasi", "kod_ciktisi", 
                   "oy_dagilimi", "oy_orani", "ornek_cevaplar"]
 DUSUNME_ETIKETI = " +dusunme"  # düşünme modundaki kayıtlar ayrı bir "model" olarak tutulur
 # Sorunun tip/zorluk bilgileri (v2 setinde dolu, pilot sette çoğu boş) kayda aynen geçer
-ORNEK_ALANLARI = ["tur", "alt_tur", "derece", "adim", "zorluk", "ozellikler", "yazim", "kaynak", "beklenen"]
+ORNEK_ALANLARI = ["tur", "alt_tur", "derece", "adim", "zorluk", "zorluk_etiket", "ozellikler", "yazim", "kaynak",
+                  "beklenen", "dil"]
 # Geçici hatalar: bu kayıtlar tamamlanmış sayılmaz, devam edilince soru yeniden denenir
 GECICI_HATA_ISARETLERI = ("bağlanılamadı", "Zaman aşımı", "HTTP hatası: 429", "HTTP hatası: 5")
 
@@ -171,6 +176,18 @@ def calistir(modeller: list[str], yontemler: list[str], ornekler: list[dict], ci
     return yazilan
 
 
+def hucre_basina(ornekler: list[dict], n: int) -> list[dict]:
+    """Her (tür, zorluk) hücresinden sıradaki ilk n soru; sıra korunur."""
+    sayac: dict[tuple, int] = {}
+    secilen = []
+    for o in ornekler:
+        anahtar = (o.get("tur"), o.get("zorluk"))
+        if sayac.get(anahtar, 0) < n:
+            sayac[anahtar] = sayac.get(anahtar, 0) + 1
+            secilen.append(o)
+    return secilen
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Model × yöntem deneylerini çalıştırır.")
     ap.add_argument("--model", required=True, help="model adı, virgüllü liste, 'hepsi' veya 'tum'")
@@ -179,6 +196,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--n", type=int, default=None, help="yalnızca ilk N soru (hızlı deneme)")
     ap.add_argument("--karistir", action="store_true",
                     help="soruları sabit tohumla karıştır (--n ile her zorluktan soru içeren deneme için)")
+    ap.add_argument("--hucre", type=int, default=None,
+                    help="her (tür, zorluk) hücresinden en fazla N soru (ana sette dengeli alt küme)")
     ap.add_argument("--cikti", type=Path, default=SONUC_KLASORU, help="sonuç klasörü")
     ap.add_argument("--dusunme", action="store_true",
                     help="modelin düşünme (thinking) modunu aç; kayıtlarda model adı ' +dusunme' ekiyle tutulur")
@@ -191,6 +210,8 @@ def main(argv: list[str] | None = None) -> int:
     ornekler = ornekleri_yukle(args.veri)
     if args.karistir:
         random.Random(TOHUM).shuffle(ornekler)
+    if args.hucre:
+        ornekler = hucre_basina(ornekler, args.hucre)
     if args.n:
         ornekler = ornekler[:args.n]
     modeller, yontemler = modelleri_coz(args.model), yontemleri_coz(args.yontem)

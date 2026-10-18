@@ -57,6 +57,30 @@ ZORLUK_TANIMLARI = [
     (4, "5–6 adım", "f(a) = b 3. derece; (f∘g)(a); kesirli girdiyle f(a) 3. derece"),
     (5, "≥ 7 adım", "f(g(a)) = b (pozitif kök)"),
 ]
+# Ana set (4 konu × 3 zorluk): Veri Seti Etiketleme Kılavuzu'ndaki ölçütler, ekipçe elle etiketlenir
+ANA_SET_TANIMLARI = [
+    ("Sözel", "1–2 işlem, küçük tam sayılar", "3–4 işlem; kesir, yüzde, oran, birim dönüşümü",
+     "5+ işlem; birden fazla koşul, geriye doğru çözme, gereksiz bilgi"),
+    ("Denklem", "Tek bilinmeyenli 1. derece, 1–2 adım", "Parantezli/kesirli 1. derece, iki bilinmeyenli sistem, "
+     "çarpanlarına ayrılan 2. derece", "Formül gerektiren 2. derece; köklü, mutlak değerli, parametreli"),
+    ("Fonksiyon", "f(a) hesaplama", "f(a) = b çözme, sayısal bileşke, parçalı fonksiyon",
+     "Ters fonksiyon, fonksiyonel denklem, bileşke denklemi, parametre"),
+    ("Sayılar", "EBOB/EKOK, bölünebilme, asallık", "Kalan, bölen sayısı, EBOB/EKOK sözel",
+     "Büyük üslerde kalan, basamak problemleri, çok koşullu"),
+]
+TUR_ADLARI = {"sozel": "Sözel", "denklem": "Denklem", "fonksiyon": "Fonksiyon", "sayilar": "Sayılar"}
+
+
+def zorluk_etiketleri(df: pd.DataFrame) -> dict[int, str]:
+    """Kayıtlarda zorluk_etiket varsa (ana set) 1 → Kolay, 2 → Orta, 3 → Zor."""
+    if "zorluk_etiket" not in df:
+        return {}
+    v = df.dropna(subset=["zorluk", "zorluk_etiket"]).drop_duplicates("zorluk")
+    return {int(z): str(e) for z, e in zip(v["zorluk"], v["zorluk_etiket"])}
+
+
+def _zorluk_adi(z: int, etiketler: dict[int, str]) -> str:
+    return etiketler.get(int(z), f"Zorluk {int(z)}")
 
 
 # ---------- Biçim yardımcıları ----------
@@ -93,21 +117,23 @@ def _sayi(deger):
 
 # ---------- Formül üreticileri (testler de bunları kullanır) ----------
 
-def kosullar(model_hucre: str, yontem_hucre: str, zorluk: str | None = None) -> str:
-    """COUNTIFS/SUMIFS ölçüt kısmı: model, yöntem ve isteğe bağlı zorluk."""
+def kosullar(model_hucre: str, yontem_hucre: str, zorluk: str | None = None, tur: str | None = None) -> str:
+    """COUNTIFS/SUMIFS ölçüt kısmı: model, yöntem ve isteğe bağlı zorluk ve soru türü."""
     k = (f"'{KAYIT_SAYFASI}'!${KS['model']}:${KS['model']},{model_hucre},"
          f"'{KAYIT_SAYFASI}'!${KS['yontem']}:${KS['yontem']},{yontem_hucre}")
     if zorluk is not None:
         k += f",'{KAYIT_SAYFASI}'!${KS['zorluk']}:${KS['zorluk']},{zorluk}"
+    if tur is not None:
+        k += f",'{KAYIT_SAYFASI}'!${KS['tur']}:${KS['tur']},\"{tur}\""
     return k
 
 
-def say(model_hucre, yontem_hucre, zorluk=None) -> str:
-    return f"COUNTIFS({kosullar(model_hucre, yontem_hucre, zorluk)})"
+def say(model_hucre, yontem_hucre, zorluk=None, tur=None) -> str:
+    return f"COUNTIFS({kosullar(model_hucre, yontem_hucre, zorluk, tur)})"
 
 
-def topla(alan: str, model_hucre, yontem_hucre, zorluk=None) -> str:
-    return f"SUMIFS('{KAYIT_SAYFASI}'!${KS[alan]}:${KS[alan]},{kosullar(model_hucre, yontem_hucre, zorluk)})"
+def topla(alan: str, model_hucre, yontem_hucre, zorluk=None, tur=None) -> str:
+    return f"SUMIFS('{KAYIT_SAYFASI}'!${KS[alan]}:${KS[alan]},{kosullar(model_hucre, yontem_hucre, zorluk, tur)})"
 
 
 # ---------- Sayfalar ----------
@@ -156,11 +182,14 @@ def ozet_sayfasi(wb, ciftler: list[tuple[str, str]]) -> None:
     ws.freeze_panes = "C4"
 
 
-def zorluk_sayfasi(wb, ciftler: list[tuple[str, str]], zorluklar: list[int]) -> None:
+def zorluk_sayfasi(wb, ciftler: list[tuple[str, str]], zorluklar: list[int],
+                   etiketler: dict[int, str] | None = None) -> None:
+    etiketler = etiketler or {}
     ws = wb.create_sheet("Zorluk")
     ws["A1"] = "Zorluk seviyesine göre karşılaştırma"
     ws["A1"].font = Font(name=FONT, bold=True, size=13)
-    ws["A2"] = "Her blokta satırlar model × yöntem, sütunlar zorluk seviyesi (1 = en kolay, 5 = en zor)."
+    ws["A2"] = ("Her blokta satırlar model × yöntem, sütunlar zorluk seviyesi ("
+                + ", ".join(_zorluk_adi(z, etiketler) for z in zorluklar) + ").")
     bloklar = [
         ("Doğruluk", lambda m, y, z: f'=IFERROR({topla("dogru", m, y, z)}/{say(m, y, z)},"")', YUZDE),
         ("Soru sayısı", lambda m, y, z: f"={say(m, y, z)}", "0"),
@@ -172,7 +201,7 @@ def zorluk_sayfasi(wb, ciftler: list[tuple[str, str]], zorluklar: list[int]) -> 
     for ad, formul, bicim in bloklar:
         ws.cell(row=satir, column=1, value=ad).font = Font(name=FONT, bold=True, size=12)
         satir += 1
-        _baslik_satiri(ws, satir, ["Model", "Yöntem"] + [f"Zorluk {z}" for z in zorluklar])
+        _baslik_satiri(ws, satir, ["Model", "Yöntem"] + [_zorluk_adi(z, etiketler) for z in zorluklar])
         ilk = satir + 1
         for model, yontem in ciftler:
             satir += 1
@@ -190,7 +219,42 @@ def zorluk_sayfasi(wb, ciftler: list[tuple[str, str]], zorluklar: list[int]) -> 
     _genislikler(ws, {"A": 24, "B": 16} | {get_column_letter(j): 11 for j in range(3, 3 + len(zorluklar))})
 
 
-def soru_matrisi_sayfasi(wb, df: pd.DataFrame, ciftler: list[tuple[str, str]]) -> None:
+def konu_zorluk_sayfasi(wb, ciftler: list[tuple[str, str]], turler: list[str], zorluklar: list[int],
+                        etiketler: dict[int, str]) -> None:
+    """Ana set: her konu için model × yöntem × zorluk doğruluğu (formülle, Kayıtlar sayfasından)."""
+    ws = wb.create_sheet("Konu × Zorluk")
+    ws["A1"] = "Konu ve zorluğa göre doğruluk"
+    ws["A1"].font = Font(name=FONT, bold=True, size=13)
+    ws["A2"] = "Hangi model hangi konuda ve hangi zorlukta takılıyor? Hücre = doğruluk; altında soru sayısı."
+    satir = 4
+    for tur in turler:
+        ws.cell(row=satir, column=1, value=TUR_ADLARI.get(tur, tur)).font = Font(name=FONT, bold=True, size=12)
+        satir += 1
+        basliklar = ["Model", "Yöntem"] + [_zorluk_adi(z, etiketler) for z in zorluklar] + \
+                    [f"n ({_zorluk_adi(z, etiketler)})" for z in zorluklar]
+        _baslik_satiri(ws, satir, basliklar)
+        ilk = satir + 1
+        for model, yontem in ciftler:
+            satir += 1
+            ws.cell(row=satir, column=1, value=model).border = KENAR
+            ws.cell(row=satir, column=2, value=yontem).border = KENAR
+            for j, z in enumerate(zorluklar, start=3):
+                m, y = f"$A{satir}", f"$B{satir}"
+                h = ws.cell(row=satir, column=j,
+                            value=f'=IFERROR({topla("dogru", m, y, str(z), tur)}/{say(m, y, str(z), tur)},"")')
+                h.number_format, h.border = YUZDE, KENAR
+                n = ws.cell(row=satir, column=j + len(zorluklar), value=f"={say(m, y, str(z), tur)}")
+                n.number_format, n.border = "0", KENAR
+        aralik = f"C{ilk}:{get_column_letter(2 + len(zorluklar))}{satir}"
+        ws.conditional_formatting.add(aralik, ColorScaleRule(
+            start_type="num", start_value=0, start_color="F8696B", mid_type="num", mid_value=0.5,
+            mid_color="FFEB84", end_type="num", end_value=1, end_color="63BE7B"))
+        satir += 2
+    _genislikler(ws, {"A": 24, "B": 16} | {get_column_letter(j): 11 for j in range(3, 3 + 2 * len(zorluklar))})
+
+
+def soru_matrisi_sayfasi(wb, df: pd.DataFrame, ciftler: list[tuple[str, str]],
+                         etiketler: dict[int, str] | None = None) -> None:
     """Satır = soru (zorluğa göre gruplu, gruplar açılır/kapanır), sütun = model/yöntem, hücre = ✓/✗."""
     ws = wb.create_sheet("Soru Matrisi")
     bilgi_sutunlari = ["Soru ID", "Zorluk", "Tür", "Alt tür", "Yazım", "Doğru cevap", "Soru"]
@@ -210,7 +274,7 @@ def soru_matrisi_sayfasi(wb, df: pd.DataFrame, ciftler: list[tuple[str, str]]) -
     satir = 1
     for zorluk, grup in sorular.groupby(pd.to_numeric(sorular["zorluk"], errors="coerce").fillna(-1), sort=False):
         satir += 1  # grup başlığı (her zaman görünür)
-        etiket = "Zorluk belirsiz" if zorluk == -1 else f"Zorluk {int(zorluk)}"
+        etiket = "Zorluk belirsiz" if zorluk == -1 else _zorluk_adi(zorluk, etiketler or {})
         ws.cell(row=satir, column=1, value=f"{etiket}  ({len(grup)} soru)").font = BASLIK_FONT
         for j in range(1, son_sonuc + 3):
             ws.cell(row=satir, column=j).fill = GRUP_DOLGU
@@ -272,7 +336,8 @@ def aciklama_sayfasi(wb, df: pd.DataFrame, kaynak: Path, ciftler) -> None:
         ("", False),
         ("Sayfalar", True),
         ("Özet: her model/yöntemin tüm sorulardaki doğruluğu, toplam ve ortalama süresi.", False),
-        ("Zorluk: aynı ölçüler zorluk seviyesine (1–5) göre ayrı ayrı; model karşılaştırması burada.", False),
+        ("Zorluk: aynı ölçüler zorluk seviyesine göre ayrı ayrı; model karşılaştırması burada.", False),
+        ("Konu × Zorluk (ana set): her konu için zorluk seviyelerine göre doğruluk.", False),
         ("Soru Matrisi: her satır bir soru, her sütun bir model/yöntem. ✓ = doğru, ✗ = yanlış, boş = çalıştırılmadı.", False),
         ("   Sorular zorluğa göre gruplanmıştır; gri satır grubun başlığıdır ve o gruptaki doğruluk oranını gösterir.", False),
         ("   Soldaki [−]/[+] düğmeleriyle gruplar kapatılıp açılabilir; 'Çözen' kaç model/yöntemin doğru bildiğidir.", False),
@@ -285,6 +350,17 @@ def aciklama_sayfasi(wb, df: pd.DataFrame, kaynak: Path, ciftler) -> None:
         h = ws.cell(row=i, column=1, value=metin)
         h.font = Font(name=FONT, bold=kalin, size=14 if i == 1 else 11)
     satir = len(satirlar) + 1
+    if zorluk_etiketleri(df):  # ana set: kılavuzdaki elle etiketleme ölçütleri
+        ws.cell(row=satir - 1, column=1,
+                value="Zorluk tanımı (Veri Seti Etiketleme Kılavuzu; ekipçe elle etiketlenmiştir)").font = BASLIK_FONT
+        _baslik_satiri(ws, satir, ["Konu", "Kolay", "Orta", "Zor"])
+        for satir_degerleri in ANA_SET_TANIMLARI:
+            satir += 1
+            for j, d in enumerate(satir_degerleri, start=1):
+                h = ws.cell(row=satir, column=j, value=d)
+                h.border, h.alignment = KENAR, Alignment(wrap_text=True, vertical="top")
+        _genislikler(ws, {"A": 14, "B": 40, "C": 45, "D": 50})
+        return
     _baslik_satiri(ws, satir, ["Zorluk", "Sözel sorular", "Üretilmiş fonksiyon/denklem soruları"])
     for z, sozel, uretilen in ZORLUK_TANIMLARI:
         satir += 1
@@ -309,12 +385,16 @@ def kitap_olustur(df: pd.DataFrame, cikti: Path, kaynak: Path,
                         key=lambda s: s.map(sira).fillna(99) if s.name == "yontem" else s)
     ciftler = list(dict.fromkeys(zip(df["model"], df["yontem"])))
     zorluklar = sorted(int(z) for z in df["zorluk"].dropna().unique()) or [1]
+    etiketler = zorluk_etiketleri(df)
+    turler = [t for t in TUR_ADLARI if t in set(df["tur"].dropna())]
 
     wb = Workbook()
     aciklama_sayfasi(wb, df, kaynak, ciftler)
     ozet_sayfasi(wb, ciftler)
-    zorluk_sayfasi(wb, ciftler, zorluklar)
-    soru_matrisi_sayfasi(wb, df, ciftler)
+    zorluk_sayfasi(wb, ciftler, zorluklar, etiketler)
+    if len(turler) > 1 and df["zorluk"].notna().any():
+        konu_zorluk_sayfasi(wb, ciftler, turler, zorluklar, etiketler)
+    soru_matrisi_sayfasi(wb, df, ciftler, etiketler)
     kayitlar_sayfasi(wb, df)
     if supheli is not None and not supheli.empty:
         tablo_sayfasi(wb, "Şüpheli Etiketler", supheli,
