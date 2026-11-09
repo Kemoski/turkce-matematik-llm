@@ -23,6 +23,7 @@ Kurallar (kılavuzla aynı):
   data/ana_set_ceviri_bekleyen.csv    seçilmiş ama Türkçesi henüz olmayan sorular
 """
 import argparse
+import hashlib
 import random
 import re
 from pathlib import Path
@@ -179,7 +180,10 @@ def ana_set(klasor: Path = ETIKET_KLASORU, hucre: int = 100, ingilizce_dahil: bo
     if ingilizce_dahil:
         kayitlar += [kayit(r, ingilizce=True) for _, r in secim[~turkce].iterrows()]
     sira = {t: i for i, t in enumerate(["sozel", "denklem", "fonksiyon", "sayilar"])}
-    kayitlar.sort(key=lambda k: (sira.get(k["tur"], 9), k["zorluk"], k["id"]))
+    # Hücre içi sıra karışık ama sabit: deney "hücrenin ilk N sorusunu" aldığı için kimliğe göre
+    # sıralansaydı ilk N soru tek kaynaktan (ör. hepsi DeepMind) gelirdi.
+    kayitlar.sort(key=lambda k: (sira.get(k["tur"], 9), k["zorluk"],
+                                 hashlib.sha256(f"{TOHUM}-{k['id']}".encode("utf-8")).hexdigest()))
     secim_tablo = secim.assign(ceviri_var=turkce)[["soru_id", "tur", "zorluk", "bizim_zorluk", "ceviri_var", "dosya"]]
     bekleyen = secim[~turkce][["soru_id", "tur", "bizim_zorluk", "soru_en", "cevap"]]
     return kayitlar, secim_tablo, bekleyen, elenen

@@ -1,10 +1,11 @@
 """
 Ana set deneyini parçalara bölerek çalıştırma.
 
-Tam deney (3 model × 5 yöntem × tüm hücreler) tek seferde 15–20 saati bulur. Bu betik işi
-numaralı parçalara böler; her parça birkaç saatlik bir oturumda bitirilebilir. Parçalar önem
-sırasındadır: önce en çok bilgi veren yöntemler (cot, pal_dogrulama), sonra hızlı yöntemler,
-en sonda yavaş olan cot_sc. Her aşama hücre başına soru sayısını artırır (50 → 100 → tamamı).
+Bu betik deneyi numaralı parçalara böler; her parça birkaç saatlik bir oturumda bitirilebilir.
+Aşamalar: 1) hücre başına 50 soru, 2) hücre başına 100 soru (zero_shot, cot, pal, pal_dogrulama),
+3) cot_sc yalnızca hücre başına 50 soruda (en pahalı yöntem; pilotta cot'u geçemedi).
+pal_dogrulama için model yeniden çalışmaz: cot ve pal'ın yanıtları önbellekten (<cikti>/onbellek)
+alınır, kayıttaki süre de o yanıtların gerçek süresidir.
 
     python -m eval.partlar                     # parçaların listesi: biten, kalan, tahmini süre
     python -m eval.partlar sonraki             # bitmemiş ilk parçayı çalıştırır
@@ -28,43 +29,41 @@ import sys
 import time
 from pathlib import Path
 
-from cozucu.ayarlar import ANA_SET, PILOT_MODELLERI, SONUC_KLASORU
+from cozucu import model_client
+from cozucu.ayarlar import ANA_SET, SONUC_KLASORU
 from cozucu.veri import jsonl_oku
 from eval.calistir import calistir, hucre_basina, tamamlananlar, veri_ozeti
 
 VARSAYILAN_CIKTI = SONUC_KLASORU / "ana"
 Q4, GEMMA, Q9 = "qwen3.5:4b", "gemma4:e4b", "qwen3.5:9b"
-HUCRE_ASAMALARI = [(50, "1. aşama (hücre başına 50 soru)"), (100, "2. aşama (hücre başına 100 soru)"),
-                   (None, "3. aşama (setin tamamı)")]
-# Bir aşama içindeki parçalar: (modeller, yöntemler). Her parça tek model: iki kişi bölüşebilir.
-ASAMA_PARCALARI = [
-    ([Q4], ["cot", "pal_dogrulama"]),
-    ([GEMMA], ["cot", "pal_dogrulama"]),
-    ([Q9], ["cot", "pal_dogrulama"]),
-    ([Q4], ["zero_shot", "pal"]),
-    ([GEMMA], ["zero_shot", "pal"]),
-    ([Q9], ["zero_shot", "pal"]),
-    ([Q4], ["cot_sc"]),
-    ([GEMMA], ["cot_sc"]),
-    ([Q9], ["cot_sc"]),
+MODELLER = [Q4, GEMMA, Q9]
+# pal_dogrulama, cot ve pal'dan sonra gelmeli: yanıtları onların önbelleğinden alır
+ANA_YONTEMLER = ["cot", "pal", "pal_dogrulama", "zero_shot"]
+# (hücre başına soru, aşama adı, yöntemler). Her parça tek model: iki kişi bölüşebilir.
+ASAMALAR = [
+    (50, "1. aşama (hücre başına 50 soru)", ANA_YONTEMLER),
+    (100, "2. aşama (hücre başına 100 soru)", ANA_YONTEMLER),
+    (50, "3. aşama (cot_sc, hücre başına 50 soru)", ["cot_sc"]),
 ]
-# Soru başına ortalama süre (sn), pilot deneyden; sonuç klasöründe ölçüm varsa o kullanılır
+# Soru başına ortalama süre (sn): pilot ölçümleri, localhost gecikmesi (çağrı başına 2,17 sn) çıkarılmış.
+# Sonuç klasöründe ölçüm varsa o kullanılır.
 PILOT_SURESI = {
-    (GEMMA, "zero_shot"): 2.6, (GEMMA, "cot"): 7.1, (GEMMA, "cot_sc"): 23.2, (GEMMA, "pal"): 4.2,
-    (GEMMA, "pal_dogrulama"): 11.0,
-    (Q4, "zero_shot"): 2.5, (Q4, "cot"): 10.1, (Q4, "cot_sc"): 33.2, (Q4, "pal"): 4.6, (Q4, "pal_dogrulama"): 14.6,
-    (Q9, "zero_shot"): 2.7, (Q9, "cot"): 16.4, (Q9, "cot_sc"): 52.6, (Q9, "pal"): 5.8, (Q9, "pal_dogrulama"): 22.2,
+    (GEMMA, "zero_shot"): 0.4, (GEMMA, "cot"): 4.9, (GEMMA, "cot_sc"): 16.7, (GEMMA, "pal"): 2.0,
+    (Q4, "zero_shot"): 0.3, (Q4, "cot"): 7.9, (Q4, "cot_sc"): 26.7, (Q4, "pal"): 2.4,
+    (Q9, "zero_shot"): 0.5, (Q9, "cot"): 14.2, (Q9, "cot_sc"): 46.1, (Q9, "pal"): 3.6,
 }
 VARSAYILAN_SURE = 15.0
+ONBELLEKTEN = {"pal_dogrulama"}  # model çalışmaz; kalan süreye eklenmez
 
 
-def parcalar() -> list[dict]:
-    """Tüm parçalar, sırayla 1'den numaralı."""
+def parcalar(modeller: list[str] | None = None) -> list[dict]:
+    """Tüm parçalar, sırayla 1'den numaralı. Listede olmayan modeller sona eklenir (--model ile)."""
     sonuc = []
-    for hucre, asama in HUCRE_ASAMALARI:
-        for modeller, yontemler in ASAMA_PARCALARI:
+    tum_modeller = MODELLER + [m for m in (modeller or []) if m not in MODELLER]
+    for hucre, asama, yontemler in ASAMALAR:
+        for model in tum_modeller:
             sonuc.append({"no": len(sonuc) + 1, "asama": asama, "hucre": hucre,
-                          "modeller": modeller, "yontemler": yontemler})
+                          "modeller": [model], "yontemler": yontemler})
     return sonuc
 
 
@@ -95,7 +94,7 @@ def durum(parca: dict, idler: list[str], yapilan: set, sureler: dict) -> dict:
             b = sum((i, m, y) in yapilan for i in idler)
             toplam += len(idler)
             biten += b
-            sn = sureler.get((m, y)) or PILOT_SURESI.get((m, y), VARSAYILAN_SURE)
+            sn = 0.0 if y in ONBELLEKTEN else sureler.get((m, y)) or PILOT_SURESI.get((m, y), VARSAYILAN_SURE)
             kalan_sure += (len(idler) - b) * sn
     return {"toplam": toplam, "biten": biten, "kalan": toplam - biten, "kalan_sn": kalan_sure,
             "soru": len(idler)}
@@ -109,21 +108,22 @@ def sure_metni(sn: float) -> str:
 
 
 def asama_artislari(veri: Path) -> dict:
-    """Her aşama (hücre değeri) için yalnızca o aşamada yeni eklenen soru kimlikleri."""
-    onceki: set[str] = set()
+    """Her aşama için, aynı yöntemlerin önceki aşamalarında olmayan soru kimlikleri."""
+    onceki: dict[tuple, set[str]] = {}
     artis = {}
-    for hucre, _ in HUCRE_ASAMALARI:
+    for hucre, asama, yontemler in ASAMALAR:
+        gorulen = onceki.setdefault(tuple(yontemler), set())
         idler = [str(o["id"]) for o in sorular(veri, hucre)]
-        artis[hucre] = [i for i in idler if i not in onceki]
-        onceki |= set(idler)
+        artis[asama] = [i for i in idler if i not in gorulen]
+        gorulen |= set(idler)
     return artis
 
 
-def tablo(veri: Path, cikti: Path) -> list[tuple[dict, dict]]:
+def tablo(veri: Path, cikti: Path, modeller: list[str] | None = None) -> list[tuple[dict, dict]]:
     yapilan = tamamlananlar(cikti) if Path(cikti).exists() else set()
     sureler = olculen_sureler(cikti) if Path(cikti).exists() else {}
     artis = asama_artislari(veri)
-    return [(p, durum(p, artis[p["hucre"]], yapilan, sureler)) for p in parcalar()]
+    return [(p, durum(p, artis[p["asama"]], yapilan, sureler)) for p in parcalar(modeller)]
 
 
 def set_surumleri(cikti: Path) -> dict[str, int]:
@@ -173,7 +173,7 @@ def main(argv: list[str] | None = None) -> int:
         sys.exit(f"Veri seti yok: {args.veri}. Önce: python -m data.ana_set_olustur")
 
     modeller = [m.strip() for m in args.model.split(",")] if args.model else None
-    satirlar = model_suz(tablo(args.veri, args.cikti), modeller)
+    satirlar = model_suz(tablo(args.veri, args.cikti, modeller), modeller)
     iz = veri_ozeti(args.veri)
     surumler = set_surumleri(args.cikti) if args.cikti.exists() else {}
     farkli = {k: v for k, v in surumler.items() if k != iz}
@@ -196,16 +196,17 @@ def main(argv: list[str] | None = None) -> int:
             parca, d = next((p, d) for p, d in satirlar if p["no"] == int(args.parca))
         except (ValueError, StopIteration):
             sys.exit(f"Geçersiz parça: {args.parca} (1–{len(satirlar)} ya da 'sonraki')")
-    eksik = [m for m in parca["modeller"] if m not in PILOT_MODELLERI]
-    if eksik:
-        print(f"Uyarı: {eksik} pilot model listesinde değil.")
     secilen = sorular(args.veri, parca["hucre"])
     print(f"Parça {parca['no']} — {parca['asama']}: {', '.join(parca['modeller'])} × "
           f"{', '.join(parca['yontemler'])} × {len(secilen)} soru; bu aşamada kalan {d['kalan']} çözüm, "
           f"tahmini {sure_metni(d['kalan_sn'])}")
     son_zaman = time.monotonic() + args.dakika * 60 if args.dakika else None
-    yazilan = calistir(parca["modeller"], parca["yontemler"], secilen, args.cikti,
-                       son_zaman=son_zaman, veri=iz)
+    model_client.onbellek_ac(args.cikti / "onbellek")
+    try:
+        yazilan = calistir(parca["modeller"], parca["yontemler"], secilen, args.cikti,
+                           son_zaman=son_zaman, veri=iz)
+    finally:
+        model_client.onbellek_kapat()
     print(f"{yazilan} yeni kayıt → {args.cikti}")
     return yazilan
 

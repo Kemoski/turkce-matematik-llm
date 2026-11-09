@@ -2,7 +2,10 @@
 Ollama istemcisi. Hata durumunda istisna fırlatmaz; sonucu sözlükte "hata" alanıyla döndürür.
 Böylece deney betiği tek bir soruda takılınca çökmez, hatayı kayda geçirip devam eder.
 """
+import hashlib
+import json
 import time
+from pathlib import Path
 
 import requests
 
@@ -10,6 +13,47 @@ from cozucu import ayarlar
 from cozucu.ayarlar import ISTEK_ZAMAN_ASIMI, OLLAMA_URL
 
 GOMME_ISARETLERI = ("embed", "bge", "minilm")  # sohbet edemeyen gömme (embedding) modelleri
+
+# Yanıt önbelleği (yalnızca eval.partlar açar). Sıcaklık 0'da aynı istek aynı yanıtı verdiği için
+# pal_dogrulama, cot ve pal'ın zaten alınmış yanıtlarını kullanır; model yeniden çalışmaz.
+_onbellek: dict[str, dict] = {}
+_onbellek_dosyasi: Path | None = None
+
+
+def onbellek_ac(klasor: Path) -> None:
+    """klasor/yanitlar.jsonl dosyasını yükler ve bundan sonraki yanıtları oraya ekler."""
+    global _onbellek_dosyasi
+    klasor = Path(klasor)
+    klasor.mkdir(parents=True, exist_ok=True)
+    _onbellek_dosyasi = klasor / "yanitlar.jsonl"
+    _onbellek.clear()
+    if _onbellek_dosyasi.exists():
+        for satir in _onbellek_dosyasi.read_text(encoding="utf-8").splitlines():
+            try:
+                k = json.loads(satir)
+                _onbellek[k["anahtar"]] = k["yanit"]
+            except (ValueError, KeyError):  # kesintide yarım kalmış satır
+                continue
+
+
+def onbellek_kapat() -> None:
+    global _onbellek_dosyasi
+    _onbellek_dosyasi = None
+    _onbellek.clear()
+
+
+def _onbellek_anahtari(govde: dict) -> str | None:
+    """Yalnızca sıcaklık 0 ve tohumsuz çağrılar önbelleğe girer (cot_sc örnekleri girmez)."""
+    if _onbellek_dosyasi is None or govde["options"]["temperature"] != 0 or "seed" in govde["options"]:
+        return None
+    ham = json.dumps([govde["model"], govde["messages"], govde["think"]], ensure_ascii=False)
+    return hashlib.sha256(ham.encode("utf-8")).hexdigest()
+
+
+def _onbellege_yaz(anahtar: str, yanit: dict) -> None:
+    _onbellek[anahtar] = yanit
+    with open(_onbellek_dosyasi, "a", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps({"anahtar": anahtar, "yanit": yanit}, ensure_ascii=False) + "\n")
 
 
 def modelleri_listele(url: str = OLLAMA_URL) -> list[str]:
@@ -42,6 +86,9 @@ def uret(model: str, prompt: str, sicaklik: float | None = None, tohum: int | No
         "think": ayarlar.DUSUNME if dusunme is None else dusunme,
         "options": secenekler,
     }
+    anahtar = _onbellek_anahtari(govde)
+    if anahtar in _onbellek:
+        return dict(_onbellek[anahtar])  # sure_sn, yanıtın ilk üretildiği çağrının gerçek süresidir
     baslangic = time.perf_counter()
     try:
         yanit = requests.post(f"{url}/api/chat", json=govde, timeout=zaman_asimi)
@@ -51,13 +98,16 @@ def uret(model: str, prompt: str, sicaklik: float | None = None, tohum: int | No
             yanit = requests.post(f"{url}/api/chat", json=govde, timeout=zaman_asimi)
         yanit.raise_for_status()
         veri = yanit.json()
-        return {
+        sonuc = {
             "metin": veri.get("message", {}).get("content", ""),
             "token": int(veri.get("eval_count") or 0),
             "girdi_token": int(veri.get("prompt_eval_count") or 0),
             "sure_sn": round(time.perf_counter() - baslangic, 2),
             "hata": None,
         }
+        if anahtar:
+            _onbellege_yaz(anahtar, sonuc)
+        return sonuc
     except requests.Timeout:
         hata = f"Zaman aşımı ({zaman_asimi} sn)"
     except requests.ConnectionError:

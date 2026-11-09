@@ -12,7 +12,8 @@ ETIKET_KLASORU = PROJE_KOK / "etiketleme"  # etiketleme_*.xlsx; soru metinleri i
 SONUC_KLASORU = PROJE_KOK / "results"
 
 # --- Ollama ---
-OLLAMA_URL = "http://localhost:11434"
+# "localhost" değil: Windows önce IPv6'yı (::1) dener, Ollama yalnızca IPv4 dinlediği için her çağrı ~2,2 sn bekler
+OLLAMA_URL = "http://127.0.0.1:11434"
 ISTEK_ZAMAN_ASIMI = 300  # sn, tek model çağrısı
 VARSAYILAN_MODEL = "qwen3.5:4b"
 PILOT_MODELLERI = ["qwen3.5:4b", "qwen3.5:9b", "gemma4:e4b"]

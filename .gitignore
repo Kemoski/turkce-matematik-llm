@@ -6,7 +6,7 @@ __pycache__/
 .venv/
 venv/
 etiketleme/
-# Ana set çıktıları (taslak): set dondurulunca depoya eklenecek
+# Ana set çıktıları soru metinleri içerir (lisans): depoya girmez, bilgisayarlar arasında doğrudan paylaşılır
 data/ana_set.jsonl
 data/ana_set_secim.csv
 data/ana_set_ceviri_bekleyen.csv

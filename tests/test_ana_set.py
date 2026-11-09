@@ -120,6 +120,13 @@ def test_ana_set_ucuca(tmp_path):
     assert kayitlar[0]["dogru_cevap"] == 17.0 and kayitlar[0]["tur"] == "sozel" and kayitlar[0]["dil"] == "tr"
 
 
+def test_hucre_ici_sira_karisik_ve_sabit(tmp_path):
+    """Deney hücrenin ilk N sorusunu aldığından sıra kaynağa/kimliğe göre olmamalı."""
+    excel_yaz(tmp_path / "etiketleme_denklem.xlsx", [satir(f"d{i:02d}", tr=f"soru {i}") for i in range(30)])
+    ids = [k["id"] for k in aso.ana_set(tmp_path)[0]]
+    assert ids != sorted(ids) and ids == [k["id"] for k in aso.ana_set(tmp_path)[0]]
+
+
 def test_cevirisi_olmayanlar_bekleyen_listesine(tmp_path):
     excel_yaz(tmp_path / "etiketleme_denklem.xlsx", [satir("d1"), satir("d2", tr=None, en="Solve 3x = 9.", cevap="3")])
     kayitlar, _, bekleyen, _ = aso.ana_set(tmp_path)

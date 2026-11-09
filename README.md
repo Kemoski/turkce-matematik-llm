@@ -180,7 +180,7 @@ etiketleme/ceviriler.csv              (isteğe bağlı: soru_id, soru_tr — son
 Sütunlar: `soru_id, konu, soru_tr, soru_en, cevap, bizim_zorluk, etiketleyen, notlar`.
 `notlar` sütununda "konu dışı", "kararsız" veya "cevap şüpheli" yazan sorular sete alınmaz.
 
-**2. İki etiketleyicinin uyumu** (ortak 100 soru; Cohen kappa, ağırlıklı kappa, karışıklık tablosu):
+**2. İki etiketleyicinin uyumu** (isteğe bağlı; yalnızca aynı sorular iki kişice etiketlendiyse: Cohen kappa, ağırlıklı kappa, karışıklık tablosu):
 
 ```powershell
 python -m data.etiket_uyumu etiketleme\ali\etiketleme_sozel.xlsx etiketleme\ikbal\etiketleme_sozel.xlsx --cikti anlasmazliklar.csv
@@ -189,13 +189,15 @@ python -m data.etiket_uyumu etiketleme\ali\etiketleme_sozel.xlsx etiketleme\ikba
 **3. Seti kurma** (her hücreden sabit tohumla en fazla N soru; Türkçesi olanlar önce seçilir):
 
 ```powershell
-python -m data.ana_set_olustur --hucre 150
+python -m data.ana_set_olustur --hucre 100
 ```
 
 Çıktılar: `data/ana_set.jsonl` (deney seti; `zorluk` 1–3, `zorluk_etiket` Kolay/Orta/Zor),
 `data/ana_set_secim.csv` (seçilen soruların listesi), `data/ana_set_ceviri_bekleyen.csv`
 (Türkçesi henüz olmayanlar; çevrilince `ceviriler.csv`'ye eklenip komut tekrar çalıştırılır).
 Komut her hücrede kaç soru olduğunu ve eksik kalan hücreleri yazdırır.
+Hücre içi sıra sabit tohumla karışıktır; deney hücrenin ilk N sorusunu aldığı için bu sıra kaynak
+dağılımını korur. Deney seti depoya girmez, iki bilgisayar aynı `ana_set.jsonl` dosyasını doğrudan paylaşır.
 
 **4. Deney ve analiz.** Kılavuzdaki 1. aşama için her hücreden ilk 50 soru:
 
@@ -204,9 +206,11 @@ python -m eval.calistir --model hepsi --yontem hepsi --veri data\ana_set.jsonl -
 python -m eval.analiz --sonuclar results\ana
 ```
 
-**Parça parça çalıştırma (önerilen).** Tam deney 50 saati bulduğu için `eval/partlar.py` işi
-27 numaralı parçaya böler (3 aşama × 9 parça; her parça tek model, 40 dk–4,5 saat). Önce cot ve pal_dogrulama,
-sonra hızlı yöntemler, en son yavaş olan cot_sc çalışır; aşamalar hücre başına 50 → 100 → tüm soru:
+**Parça parça çalıştırma (önerilen).** `eval/partlar.py` işi 9 numaralı parçaya böler (3 aşama × 3 model;
+her parça tek model). 1. aşama hücre başına 50, 2. aşama 100 soruda `cot`, `pal`, `pal_dogrulama` ve
+`zero_shot` çalıştırır; 3. aşama en pahalı yöntem olan `cot_sc`'yi hücre başına 50 soruda çalıştırır.
+`pal_dogrulama` model çağırmaz: sıcaklık 0'da aynı istek aynı yanıtı verdiği için `cot` ve `pal`
+yanıtlarını `results/ana/onbellek/` klasöründen alır (kayıttaki süre o yanıtların gerçek süresidir).
 
 ```powershell
 python -m eval.partlar                        # liste: hangi parça bitti, ne kadar kaldı
@@ -216,12 +220,14 @@ python -m eval.partlar 4                      # belirli bir parçayı çalışt�
 ```
 
 **İki bilgisayarda bölüşme.** Her parça tek modelden oluştuğu için iş modele göre bölünür
-(yaklaşık 27 + 24 saat; birlikte ~27 saatte biter):
+(1200 soruluk sette tahminen bilgisayar başına 14–15 saat):
 
 ```powershell
 python -m eval.partlar sonraki --model qwen3.5:4b,gemma4:e4b   # 1. bilgisayar
 python -m eval.partlar sonraki --model qwen3.5:9b              # 2. bilgisayar
 ```
+
+Ek model denemek için adını `--model` ile vermek yeterlidir (`ollama list`teki ad); parçaları otomatik oluşur.
 
 Koşullar: iki bilgisayarda **aynı** `data/ana_set.jsonl` (her kayıt setin parmak izini saklar;
 farklıysa `eval.partlar` uyarır) ve `ollama list` çıktısında aynı model kimlikleri (ID).
