@@ -21,8 +21,12 @@ git clone <depo-adresi> llm_soru
 cd llm_soru
 python -m venv .venv
 .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements.lock.txt
 ```
+
+`requirements.lock.txt` sürümleri sabitler: deneyi çalıştıran bilgisayarlar aynı paketleri kullanır.
+Bağımlılık eklenince `requirements.txt` güncellenir ve dosya şu komutla yeniden üretilir:
+`uv pip compile requirements.txt -o requirements.lock.txt --universal --python-version 3.12`.
 
 Modelleri indirin (her biri birkaç GB):
 
