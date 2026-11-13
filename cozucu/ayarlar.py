@@ -15,6 +15,10 @@ SONUC_KLASORU = PROJE_KOK / "results"
 # "localhost" değil: Windows önce IPv6'yı (::1) dener, Ollama yalnızca IPv4 dinlediği için her çağrı ~2,2 sn bekler
 OLLAMA_URL = "http://127.0.0.1:11434"
 ISTEK_ZAMAN_ASIMI = 300  # sn, tek model çağrısı
+# Tek yanıtta en fazla üretilecek token. Bazı modeller (phi4-mini, MiMo) kimi sorularda aynı cümleyi
+# sonsuza dek tekrarlıyor. Qwen ve Gemma yanıtları zaten 4096'lık bağlam sınırında (en çok ~3900) kalıyor;
+# bu yüzden sınır onların sonuçlarını değiştirmez, yalnızca döngüye giren yanıtları keser.
+MAKS_TOKEN = 4096
 VARSAYILAN_MODEL = "qwen3.5:4b"
 PILOT_MODELLERI = ["qwen3.5:4b", "qwen3.5:9b", "gemma4:e4b"]
 DUSUNME = False  # Qwen3.5 "thinking" modu; açılırsa süre ciddi artar

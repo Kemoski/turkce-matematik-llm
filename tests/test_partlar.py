@@ -81,6 +81,45 @@ def test_listede_olmayan_model_calisir(sahte_ollama, tmp_path):
     assert {r["model"] for r in kayitlar(cikti)} == {"yeni:7b"}
 
 
+def test_hepsi_tum_parcalari_calistirir(sahte_ollama, tmp_path, capsys):
+    sahte_ollama.modeller += ["qwen3.5:9b"]
+    sahte_ollama.yanitla(lambda p, g: "```python\ncevap = 5\n```" if "Python programı" in p else "\\boxed{5}")
+    veri, cikti = kucuk_set(tmp_path / "ana.jsonl"), tmp_path / "sonuc"
+    # 1. aşama 12 soru × 4 yöntem; 2. aşamada yeni soru yok; 3. aşama cot_sc 12 soru
+    assert partlar.main(["hepsi", "--model", "qwen3.5:9b", "--veri", str(veri), "--cikti", str(cikti)]) == 60
+    assert "Tüm parçalar tamamlandı" in capsys.readouterr().out
+    assert all(c["options"]["num_predict"] == 4096 for c in sahte_ollama.cagrilar)
+
+
+def test_hepsi_ilerleme_yoksa_durur(sahte_ollama, tmp_path, capsys):
+    """Gece boyu aynı sorularda dönüp durmasın: ilerlemeyen parçada tüm çalışma durur."""
+    sahte_ollama.zaman_asimi = True
+    veri, cikti = kucuk_set(tmp_path / "ana.jsonl"), tmp_path / "sonuc"
+    assert partlar.main(["hepsi", "--model", "qwen3.5:4b", "--veri", str(veri), "--cikti", str(cikti)]) == 3
+    assert "ilerlemedi" in capsys.readouterr().out
+
+
+def test_tekrar_limiti_kalici_hata_sayilir(sahte_ollama, tmp_path):
+    """Modelin döngüye girmesi yeniden denenmez; soru cevapsız kaydedilip geçilir."""
+    hata = deney.kayit_olustur({"id": "a", "soru": "s"}, "phi4-mini:latest", "cot", {
+        "tahmin": None, "hata": 'Ollama HTTP hatası: 500 {"error":"prediction aborted, token repeat limit reached"}'})
+    assert not deney.gecici_hata_mi(hata) and hata["dogru_mu"] is False
+    assert deney.gecici_hata_mi({"hata": "Ollama HTTP hatası: 500 internal"})
+
+
+def test_iki_turlu_okunan_ayrac_iki_yonde_dogru_notlanir():
+    # doğru cevap ondalık: "2,625" → 2,625 kabul; doğru cevap binlik: "2,625" → 2625 zaten doğru
+    k = deney.kayit_olustur({"id": "a", "soru": "s", "dogru_cevap": 2.625}, "m", "cot",
+                            {"tahmin": 2625.0, "ham_cikti": "\\boxed{2,625}"})
+    assert k["dogru_mu"] and k["tahmin"] == 2.625 and k["ayrac_duzeltme"]
+    k = deney.kayit_olustur({"id": "b", "soru": "s", "dogru_cevap": 2625}, "m", "cot",
+                            {"tahmin": 2625.0, "ham_cikti": "\\boxed{2,625}"})
+    assert k["dogru_mu"] and not k["ayrac_duzeltme"]
+    k = deney.kayit_olustur({"id": "c", "soru": "s", "dogru_cevap": 7}, "m", "cot",
+                            {"tahmin": 2625.0, "ham_cikti": "\\boxed{2,625}"})
+    assert not k["dogru_mu"]
+
+
 def test_pal_dogrulama_model_cagirmaz(sahte_ollama, tmp_path):
     """Parça 1'de soru başına 3 model çağrısı olur (cot, pal, zero_shot); pal_dogrulama 0 ekler."""
     sahte_ollama.yanitla(lambda p, g: "```python\ncevap = 5\n```" if "Python programı" in p else "\\boxed{5}")

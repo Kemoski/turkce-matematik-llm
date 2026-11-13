@@ -8,6 +8,7 @@ pal_dogrulama için model yeniden çalışmaz: cot ve pal'ın yanıtları önbel
 alınır, kayıttaki süre de o yanıtların gerçek süresidir.
 
     python -m eval.partlar                     # parçaların listesi: biten, kalan, tahmini süre
+    python -m eval.partlar hepsi               # bitmemiş tüm parçaları sırayla çalıştırır (gece için)
     python -m eval.partlar sonraki             # bitmemiş ilk parçayı çalıştırır
     python -m eval.partlar 3                   # 3. parçayı çalıştırır
     python -m eval.partlar sonraki --dakika 120   # en fazla 2 saat çalış, sonra dur
@@ -77,7 +78,7 @@ def olculen_sureler(cikti: Path) -> dict[tuple[str, str], float]:
     toplam: dict[tuple[str, str], list[float]] = {}
     for dosya in Path(cikti).glob("*.jsonl"):
         for k in jsonl_oku(dosya):
-            if isinstance(k.get("sure_sn"), (int, float)):
+            if isinstance(k.get("sure_sn"), (int, float)) and not k.get("hata"):  # takılan çağrılar ortalamayı bozmasın
                 toplam.setdefault((k.get("model"), k.get("yontem")), []).append(k["sure_sn"])
     return {a: sum(v) / len(v) for a, v in toplam.items() if v}
 
@@ -183,8 +184,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.parca is None:
         print(f"Soru seti: {args.veri.name} (parmak izi {iz})" + (f" · süzgeç: {', '.join(modeller)}" if modeller else ""))
         tabloyu_yazdir(satirlar)
-        print("\nÇalıştırmak için: python -m eval.partlar sonraki   (ya da parça numarası)")
+        print("\nÇalıştırmak için: python -m eval.partlar hepsi   (ya da 'sonraki' / parça numarası)")
         return 0
+    son_zaman = time.monotonic() + args.dakika * 60 if args.dakika else None
+    if args.parca == "hepsi":
+        return hepsini_calistir(args, modeller, iz, son_zaman)
     if args.parca == "sonraki":
         bekleyen = [(p, d) for p, d in satirlar if d["kalan"] > 0]
         if not bekleyen:
@@ -195,12 +199,15 @@ def main(argv: list[str] | None = None) -> int:
         try:
             parca, d = next((p, d) for p, d in satirlar if p["no"] == int(args.parca))
         except (ValueError, StopIteration):
-            sys.exit(f"Geçersiz parça: {args.parca} (1–{len(satirlar)} ya da 'sonraki')")
+            sys.exit(f"Geçersiz parça: {args.parca} (1–{len(satirlar)}, 'sonraki' ya da 'hepsi')")
+    return parca_calistir(parca, d, args, iz, son_zaman)
+
+
+def parca_calistir(parca: dict, d: dict, args, iz: str | None, son_zaman: float | None) -> int:
     secilen = sorular(args.veri, parca["hucre"])
     print(f"Parça {parca['no']} — {parca['asama']}: {', '.join(parca['modeller'])} × "
           f"{', '.join(parca['yontemler'])} × {len(secilen)} soru; bu aşamada kalan {d['kalan']} çözüm, "
           f"tahmini {sure_metni(d['kalan_sn'])}")
-    son_zaman = time.monotonic() + args.dakika * 60 if args.dakika else None
     model_client.onbellek_ac(args.cikti / "onbellek")
     try:
         yazilan = calistir(parca["modeller"], parca["yontemler"], secilen, args.cikti,
@@ -209,6 +216,30 @@ def main(argv: list[str] | None = None) -> int:
         model_client.onbellek_kapat()
     print(f"{yazilan} yeni kayıt → {args.cikti}")
     return yazilan
+
+
+def hepsini_calistir(args, modeller: list[str] | None, iz: str | None, son_zaman: float | None) -> int:
+    """
+    Bitmemiş parçaları sırayla çalıştırır. Bir parça ilerlemeden durursa (aynı sorularda art arda
+    geçici hata) sonsuz döngüye girmemek için tümüyle durur ve nedenini yazar.
+    """
+    toplam = 0
+    while True:
+        bekleyen = [(p, d) for p, d in model_suz(tablo(args.veri, args.cikti, modeller), modeller)
+                    if d["kalan"] > 0]
+        if not bekleyen:
+            print("Tüm parçalar tamamlandı.")
+            return toplam
+        parca, d = bekleyen[0]
+        toplam += parca_calistir(parca, d, args, iz, son_zaman)
+        if son_zaman is not None and time.monotonic() >= son_zaman:
+            print("Süre sınırına ulaşıldı; aynı komutla kaldığı yerden devam eder.")
+            return toplam
+        sonra = {p["no"]: s for p, s in tablo(args.veri, args.cikti, modeller)}[parca["no"]]
+        if sonra["kalan"] >= d["kalan"]:
+            print(f"Parça {parca['no']} ilerlemedi (aynı sorularda tekrar eden geçici hata). Durduruldu; "
+                  "Ollama'nın açık olduğunu kontrol edip aynı komutla yeniden başlatın.")
+            return toplam
 
 
 if __name__ == "__main__":

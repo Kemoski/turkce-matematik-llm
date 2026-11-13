@@ -71,5 +71,5 @@ def test_uret_govdesi(sahte_ollama):
     sonuc = model_client.uret("qwen3.5:4b", "2+3?", sicaklik=0.7, tohum=7)
     govde = sahte_ollama.cagrilar[0]
     assert sonuc["metin"] == "\\boxed{5}" and sonuc["hata"] is None and sonuc["token"] == 1
-    assert govde["options"] == {"temperature": 0.7, "seed": 7}
+    assert govde["options"] == {"temperature": 0.7, "seed": 7, "num_predict": 4096}
     assert govde["think"] is False and govde["stream"] is False

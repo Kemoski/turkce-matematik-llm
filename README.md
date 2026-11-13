@@ -218,6 +218,7 @@ yanıtlarını `results/ana/onbellek/` klasöründen alır (kayıttaki süre o y
 
 ```powershell
 python -m eval.partlar                        # liste: hangi parça bitti, ne kadar kaldı
+python -m eval.partlar hepsi                  # bitmemiş tüm parçaları sırayla çalıştır (gece için)
 python -m eval.partlar sonraki                # bitmemiş ilk parçayı çalıştır
 python -m eval.partlar sonraki --dakika 120   # en fazla 2 saat çalış, sonra dur
 python -m eval.partlar 4                      # belirli bir parçayı çalıştır

@@ -76,7 +76,8 @@ def uret(model: str, prompt: str, sicaklik: float | None = None, tohum: int | No
     (arayüz sıcaklığı, deney betiği --dusunme ile düşünme modunu değiştirebilir).
     Dönüş: {"metin", "token" (üretilen), "girdi_token" (prompt), "sure_sn", "hata"}
     """
-    secenekler = {"temperature": ayarlar.SICAKLIK if sicaklik is None else sicaklik}
+    secenekler = {"temperature": ayarlar.SICAKLIK if sicaklik is None else sicaklik,
+                  "num_predict": ayarlar.MAKS_TOKEN}
     if tohum is not None:
         secenekler["seed"] = tohum
     govde = {

@@ -29,7 +29,7 @@ from tqdm import tqdm
 from cozucu import ayarlar
 from cozucu.ayarlar import (COT_SC_M, COT_SC_SICAKLIK, PILOT_MODELLERI, PILOT_SET, SONUC_KLASORU,
                             TOHUM)
-from cozucu.cevap import esit_mi
+from cozucu.cevap import esit_mi, ondalik_okuma
 from cozucu.model_client import modelleri_listele
 from cozucu.solvers import YONTEMLER
 from cozucu.solvers.promptlar import PROMPT_SURUMU
@@ -46,6 +46,9 @@ ORNEK_ALANLARI = ["tur", "alt_tur", "derece", "adim", "zorluk", "zorluk_etiket",
                   "beklenen", "dil"]
 # Geçici hatalar: bu kayıtlar tamamlanmış sayılmaz, devam edilince soru yeniden denenir
 GECICI_HATA_ISARETLERI = ("bağlanılamadı", "Zaman aşımı", "HTTP hatası: 429", "HTTP hatası: 5")
+# Modelin kendi başarısızlığı: sıcaklık 0'da tekrar denense de aynı sonuç çıkar. Ollama döngüye giren
+# üretimi bu mesajla (HTTP 500) keser; kayıt cevapsız (yanlış) olarak kalır, soru yeniden denenmez.
+KALICI_HATA_ISARETLERI = ("token repeat limit",)
 
 
 def guvenli_ad(ad: str) -> str:
@@ -54,8 +57,10 @@ def guvenli_ad(ad: str) -> str:
 
 
 def gecici_hata_mi(kayit: dict) -> bool:
-    """Ollama kapalı, zaman aşımı, istek limiti (429) veya sunucu hatası (5xx)."""
+    """Ollama kapalı, zaman aşımı, istek limiti (429) veya sunucu hatası (5xx); modelin döngüsü hariç."""
     hata = kayit.get("hata") or ""
+    if any(i in hata for i in KALICI_HATA_ISARETLERI):
+        return False
     return any(i in hata for i in GECICI_HATA_ISARETLERI)
 
 
@@ -84,8 +89,23 @@ def veri_ozeti(yol: Path) -> str | None:
     return hashlib.sha256(yol.read_bytes()).hexdigest()[:12]
 
 
+def notlandir(tahmin, dogru_cevap, ham_cikti: str | None) -> tuple[object, bool]:
+    """
+    "2,625" gibi iki türlü okunabilen yazımda (binlik 2625 / ondalık 2,625) okumalardan biri doğru
+    cevapsa o okuma alınır. (tahmin, ayraç düzeltmesi yapıldı mı) döndürür.
+    """
+    if esit_mi(tahmin, dogru_cevap):
+        return tahmin, False
+    alternatif = ondalik_okuma(ham_cikti, tahmin)
+    if alternatif is not None and esit_mi(alternatif, dogru_cevap):
+        return alternatif, True
+    return tahmin, False
+
+
 def kayit_olustur(ornek: dict, model: str, yontem: str, sonuc: dict, veri: str | None = None) -> dict:
-    tahmin = sonuc.get("tahmin")
+    tahmin, ayrac = notlandir(sonuc.get("tahmin"), ornek.get("dogru_cevap"), sonuc.get("ham_cikti"))
+    if ayrac:
+        sonuc = {**sonuc, "tahmin": tahmin}
     kayit = {
         "id": ornek["id"], "model": model, "yontem": yontem,
         **{alan: ornek.get(alan) for alan in ORNEK_ALANLARI},
@@ -94,6 +114,7 @@ def kayit_olustur(ornek: dict, model: str, yontem: str, sonuc: dict, veri: str |
         "dogru_mu": dogru_mu(ornek, sonuc),
         "ham_cikti": sonuc.get("ham_cikti", ""),
         "hata": sonuc.get("hata"),
+        "ayrac_duzeltme": ayrac,
     }
     kayit.update({alan: sonuc.get(alan) for alan in KAYIT_ALANLARI})
     kayit.update({

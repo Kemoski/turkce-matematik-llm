@@ -9,10 +9,19 @@ from cozucu.cevap import (boxed_icerikleri, cevabi_ayikla, dusunceyi_sil, esit_m
     ("1.000", 1000), ("1.450.000", 1450000), ("1,000", 1000), ("12,500,000", 12500000),
     ("1.234,5", 1234.5), ("1,234.5", 1234.5), ("7/2", 3.5), ("-7/2", -3.5),
     ("%40", 40), ("$18", 18), ("18 ₺", 18), ("18 TL", 18), ("2.25", 2.25), ("0.125", 0.125),
-    ("18.", 18), ("−5", -5), ("abc", None), ("", None), ("5/0", None),
+    ("18.", 18), ("−5", -5), ("abc", None), ("", None), ("5/0", None), ("0,125", 0.125),
 ])
 def test_sayiya_cevir(metin, beklenen):
     assert sayiya_cevir(metin) == beklenen
+
+
+@pytest.mark.parametrize("metin, tahmin, beklenen", [
+    ("Sonuç \\boxed{2,625}", 2625, 2.625), ("\\boxed{2.625}", 2625, 2.625), ("\\boxed{-6,375}", -6375, -6.375),
+    ("\\boxed{2625}", 2625, None), ("\\boxed{12,500,000}", 12500000, None), ("\\boxed{3,5}", 3.5, None),
+])
+def test_ondalik_okuma(metin, tahmin, beklenen):
+    from cozucu.cevap import ondalik_okuma
+    assert ondalik_okuma(metin, tahmin) == beklenen
 
 
 @pytest.mark.parametrize("metin, beklenen", [

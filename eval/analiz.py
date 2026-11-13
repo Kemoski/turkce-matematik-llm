@@ -102,7 +102,20 @@ def yukle(klasor: Path) -> pd.DataFrame:
     df["tanimsiz"] = df["tanimsiz"].astype(object).where(df["tanimsiz"].notna(), False).astype(bool)  # eski (v1) kayıtlarda alan yok
     df = pilot_zorlugunu_tamamla(df)
     df["dogru_mu"] = df["dogru_mu"].astype(object).where(df["dogru_mu"].notna(), False).astype(bool)
+    df = ayrac_duzelt(df)
     return df.drop_duplicates(["id", "model", "yontem"], keep="last").reset_index(drop=True)
+
+
+def ayrac_duzelt(df: pd.DataFrame) -> pd.DataFrame:
+    """Bu kural eklenmeden önceki kayıtlar için: "2,625" ondalık okunduğunda doğruysa doğru say."""
+    from eval.calistir import notlandir
+    if "ham_cikti" not in df:
+        return df
+    for i in df.index[~df["dogru_mu"] & df["tahmin"].notna() & df["dogru_cevap"].notna()]:
+        tahmin, ayrac = notlandir(df.at[i, "tahmin"], df.at[i, "dogru_cevap"], df.at[i, "ham_cikti"])
+        if ayrac:
+            df.at[i, "tahmin"], df.at[i, "dogru_mu"] = tahmin, True
+    return df
 
 
 def pilot_zorlugunu_tamamla(df: pd.DataFrame) -> pd.DataFrame:

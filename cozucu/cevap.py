@@ -55,8 +55,8 @@ def sayiya_cevir(s: str) -> float | None:
         binlik = "." if ondalik == "," else ","
         s = s.replace(binlik, "").replace(ondalik, ".")
     elif virgul:
-        # 1,000 / 12,500,000 → binlik; 3,5 → ondalık
-        s = s.replace(",", "") if re.fullmatch(r"\d{1,3}(?:,\d{3})+", s) else s.replace(",", ".")
+        # 1,000 / 12,500,000 → binlik; 3,5 ve 0,125 → ondalık
+        s = s.replace(",", "") if re.fullmatch(r"[1-9]\d{0,2}(?:,\d{3})+", s) else s.replace(",", ".")
     elif nokta:
         # 1.000 / 1.450.000 → binlik (Türkçe); 2.25 ve 0.125 → ondalık
         if s.count(".") > 1 or re.fullmatch(r"[1-9]\d{0,2}\.\d{3}", s):
@@ -124,6 +124,24 @@ def cevabi_ayikla(metin: str) -> float | None:
             return sayiya_cevir(sayilar[-1] if "=" in satir else sayilar[0])
     sayilar = SAYI_DESENI.findall(_temizle(FRAC_DESENI.sub(r"\1/\2", metin)))
     return sayiya_cevir(sayilar[-1]) if sayilar else None
+
+
+# "2,625" ve "2.625": binlik (2625) de ondalık (2,625) da okunabilir; ayıklayıcı binlik okur
+BELIRSIZ_AYRAC_DESENI = re.compile(r"(?<![\d.,])(-?)([1-9]\d{0,2})[.,](\d{3})(?![\d.,])")
+
+
+def ondalik_okuma(metin: str | None, tahmin: float | None) -> float | None:
+    """
+    Tahmin, metindeki "2,625" / "2.625" gibi tek ayraçlı ve iki türlü okunabilen bir yazımdan
+    binlik olarak okunduysa aynı yazımın ondalık okumasını döndürür; değilse None.
+    Notlandırma iki okumadan biri doğruysa cevabı doğru sayar (bkz. eval.calistir.notlandir).
+    """
+    if tahmin is None or not metin:
+        return None
+    for isaret, tam, kesir in reversed(BELIRSIZ_AYRAC_DESENI.findall(dusunceyi_sil(metin))):
+        if esit_mi(float(f"{isaret}{tam}{kesir}"), tahmin):
+            return float(f"{isaret}{tam}.{kesir}")
+    return None
 
 
 def esit_mi(a: float | None, b: float | None, tolerans: float = GORELI_TOLERANS) -> bool:
