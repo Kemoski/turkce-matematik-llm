@@ -19,6 +19,21 @@ GOMME_ISARETLERI = ("embed", "bge", "minilm")  # sohbet edemeyen gömme (embeddi
 _onbellek: dict[str, dict] = {}
 _onbellek_dosyasi: Path | None = None
 
+# Geçici hatalar: kayıt tamamlanmış sayılmaz, soru yeniden denenir
+BOS_YANIT = "Boş yanıt: model metin üretmedi"
+GECICI_HATA_ISARETLERI = ("bağlanılamadı", "Zaman aşımı", "HTTP hatası: 429", "HTTP hatası: 5", "Boş yanıt")
+# Modelin kendi başarısızlığı: sıcaklık 0'da tekrar denense de aynı sonuç çıkar. Ollama döngüye giren
+# üretimi bu mesajla (HTTP 500) keser; kayıt cevapsız (yanlış) olarak kalır, soru yeniden denenmez.
+KALICI_HATA_ISARETLERI = ("token repeat limit",)
+
+
+def gecici_hata(hata: str | None) -> bool:
+    """Ollama kapalı, zaman aşımı, istek limiti (429), sunucu hatası (5xx) ya da boş yanıt; döngü hariç."""
+    hata = hata or ""
+    if any(i in hata for i in KALICI_HATA_ISARETLERI):
+        return False
+    return any(i in hata for i in GECICI_HATA_ISARETLERI)
+
 
 def onbellek_ac(klasor: Path) -> None:
     """klasor/yanitlar.jsonl dosyasını yükler ve bundan sonraki yanıtları oraya ekler."""
@@ -31,7 +46,8 @@ def onbellek_ac(klasor: Path) -> None:
         for satir in _onbellek_dosyasi.read_text(encoding="utf-8").splitlines():
             try:
                 k = json.loads(satir)
-                _onbellek[k["anahtar"]] = k["yanit"]
+                if (k["yanit"].get("metin") or "").strip():  # eskiden saklanmış boş yanıtlar kullanılmaz
+                    _onbellek[k["anahtar"]] = k["yanit"]
             except (ValueError, KeyError):  # kesintide yarım kalmış satır
                 continue
 
@@ -106,6 +122,9 @@ def uret(model: str, prompt: str, sicaklik: float | None = None, tohum: int | No
             "sure_sn": round(time.perf_counter() - baslangic, 2),
             "hata": None,
         }
+        if not sonuc["metin"].strip():
+            # Ollama bazen token üretip boş metin döndürüyor (11/2026, phi4-mini); cevap değil, arızadır
+            return {**sonuc, "hata": BOS_YANIT}
         if anahtar:
             _onbellege_yaz(anahtar, sonuc)
         return sonuc

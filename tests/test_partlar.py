@@ -40,7 +40,8 @@ def test_durum_ve_sure_tahmini(tmp_path):
     cikti = tmp_path / "sonuc"
     cikti.mkdir()
     (cikti / "x.jsonl").write_text(json.dumps({"id": "sozel1_0", "model": "qwen3.5:4b", "yontem": "cot",
-                                               "sure_sn": 20.0}) + "\n", encoding="utf-8")
+                                               "sure_sn": 20.0, "ham_cikti": "\\boxed{5}"}) + "\n",
+                                    encoding="utf-8")
     p1 = partlar.tablo(veri, cikti)[0][1]
     assert p1["soru"] == 12 and p1["toplam"] == 48 and p1["biten"] == 1 and p1["kalan"] == 47
     # küçük sette tüm sorular 1. aşamada; 2. aşamada yeni soru yok, süreler çift sayılmaz
@@ -105,6 +106,44 @@ def test_tekrar_limiti_kalici_hata_sayilir(sahte_ollama, tmp_path):
         "tahmin": None, "hata": 'Ollama HTTP hatası: 500 {"error":"prediction aborted, token repeat limit reached"}'})
     assert not deney.gecici_hata_mi(hata) and hata["dogru_mu"] is False
     assert deney.gecici_hata_mi({"hata": "Ollama HTTP hatası: 500 internal"})
+
+
+def test_bos_yanit_gecici_hata_sayilir_ve_onbellege_girmez(sahte_ollama, tmp_path):
+    sahte_ollama.yanitla(lambda p, g: "   ")
+    model_client.onbellek_ac(tmp_path)
+    try:
+        y = model_client.uret("phi4-mini:latest", "soru")
+        assert y["hata"] == model_client.BOS_YANIT and model_client.gecici_hata(y["hata"])
+        assert not (tmp_path / "yanitlar.jsonl").exists() or not (tmp_path / "yanitlar.jsonl").read_text().strip()
+    finally:
+        model_client.onbellek_kapat()
+    # bu kural eklenmeden önce hatasız kaydedilmiş boş yanıtlar da yeniden denenir
+    assert deney.gecici_hata_mi({"yontem": "pal", "hata": None, "ham_cikti": ""})
+    assert deney.gecici_hata_mi({"yontem": "pal_dogrulama", "hata": None, "kod_hatasi": deney.KOD_YOK,
+                                 "ham_cikti": "### CoT çözümü\nx \\boxed{5}\n\n### PAL çıktısı\n"})
+    # PAL döngüye girdiyse (kod aranmadı) kayıt tamamdır, yeniden denenmez
+    assert not deney.gecici_hata_mi({"yontem": "pal_dogrulama", "hata": None, "kod_hatasi": None,
+                                     "ham_cikti": "### CoT çözümü\nx \\boxed{5}\n\n### PAL çıktısı\n"})
+    assert not deney.gecici_hata_mi({"yontem": "pal_dogrulama", "hata": None,
+                                     "ham_cikti": "### CoT çözümü\nx\n\n### PAL çıktısı\n```python\ncevap=5\n```"})
+    assert not deney.gecici_hata_mi({"yontem": "cot", "hata": None, "ham_cikti": "\\boxed{5}"})
+
+
+def test_pal_dogrulama_bir_kismi_gecici_hataysa_yeniden_denenir(sahte_ollama):
+    from cozucu.solvers import pal_dogrulama
+    sahte_ollama.yanitla(lambda p, g: "" if "Python programı" in p else "\\boxed{5}")
+    r = pal_dogrulama.coz("m", "soru")
+    assert model_client.gecici_hata(r["hata"]) and r["cot_cevap"] == 5
+
+
+def test_ozet_dongu_sayisi():
+    import pandas as pd
+    from eval import analiz
+    df = pd.DataFrame({"model": ["m"] * 4, "yontem": ["pal"] * 4, "dogru_mu": [True, False, False, False],
+                       "kod_hatasi": [None] * 4, "sure_sn": [1] * 4, "token": [1] * 4,
+                       "hata": [None, 'HTTP 500 {"error":"prediction aborted, token repeat limit reached"}', None, None]})
+    s = analiz.ozet_tablosu(df).iloc[0]
+    assert s["dongu"] == 1 and s["dongu_orani"] == 25.0
 
 
 def test_iki_turlu_okunan_ayrac_iki_yonde_dogru_notlanir():

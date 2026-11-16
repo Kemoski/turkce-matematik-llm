@@ -150,6 +150,8 @@ def ozet_tablosu(df: pd.DataFrame) -> pd.DataFrame:
         n, dogru = len(g), int(g["dogru_mu"].sum())
         alt, ust = wilson(dogru, n)
         kod_hata = (g["kod_hatasi"].notna().mean() * 100) if yontem in PAL_YONTEMLERI else float("nan")
+        # Ollama'nın "token repeat limit" ile kestiği (model döngüye girdi) çağrılar: cevapsız, yanlış sayılır
+        dongu = int(g["hata"].fillna("").astype(str).str.contains("token repeat").sum()) if "hata" in g else 0
         satirlar.append({
             "model": model, "yontem": yontem, "n": n, "dogru": dogru,
             "dogruluk": round(dogru / n * 100, 1),
@@ -157,6 +159,7 @@ def ozet_tablosu(df: pd.DataFrame) -> pd.DataFrame:
             "ort_sure_sn": round(pd.to_numeric(g["sure_sn"], errors="coerce").mean(), 2),
             "ort_token": round(pd.to_numeric(g["token"], errors="coerce").mean(), 1),
             "kod_hata_orani": round(kod_hata, 1),
+            "dongu": dongu, "dongu_orani": round(dongu / n * 100, 1),
         })
     return _sirala(pd.DataFrame(satirlar)).reset_index(drop=True)
 

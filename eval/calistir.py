@@ -30,7 +30,7 @@ from cozucu import ayarlar
 from cozucu.ayarlar import (COT_SC_M, COT_SC_SICAKLIK, PILOT_MODELLERI, PILOT_SET, SONUC_KLASORU,
                             TOHUM)
 from cozucu.cevap import esit_mi, ondalik_okuma
-from cozucu.model_client import modelleri_listele
+from cozucu.model_client import gecici_hata, modelleri_listele
 from cozucu.solvers import YONTEMLER
 from cozucu.solvers.promptlar import PROMPT_SURUMU
 from cozucu.veri import jsonl_oku, ornekleri_yukle
@@ -44,11 +44,6 @@ DUSUNME_ETIKETI = " +dusunme"  # düşünme modundaki kayıtlar ayrı bir "model
 # Sorunun tip/zorluk bilgileri (v2 setinde dolu, pilot sette çoğu boş) kayda aynen geçer
 ORNEK_ALANLARI = ["tur", "alt_tur", "derece", "adim", "zorluk", "zorluk_etiket", "ozellikler", "yazim", "kaynak",
                   "beklenen", "dil"]
-# Geçici hatalar: bu kayıtlar tamamlanmış sayılmaz, devam edilince soru yeniden denenir
-GECICI_HATA_ISARETLERI = ("bağlanılamadı", "Zaman aşımı", "HTTP hatası: 429", "HTTP hatası: 5")
-# Modelin kendi başarısızlığı: sıcaklık 0'da tekrar denense de aynı sonuç çıkar. Ollama döngüye giren
-# üretimi bu mesajla (HTTP 500) keser; kayıt cevapsız (yanlış) olarak kalır, soru yeniden denenmez.
-KALICI_HATA_ISARETLERI = ("token repeat limit",)
 
 
 def guvenli_ad(ad: str) -> str:
@@ -56,12 +51,27 @@ def guvenli_ad(ad: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]", "_", ad)
 
 
+KOD_YOK = "Model çıktısında Python kodu bulunamadı"  # verifiers/kod_calistir.py ile aynı metin
+
+
 def gecici_hata_mi(kayit: dict) -> bool:
-    """Ollama kapalı, zaman aşımı, istek limiti (429) veya sunucu hatası (5xx); modelin döngüsü hariç."""
-    hata = kayit.get("hata") or ""
-    if any(i in hata for i in KALICI_HATA_ISARETLERI):
+    """Kayıt yeniden denenmeli mi: geçici hata ya da (eski kayıtlarda) hatasız görünen boş yanıt."""
+    return gecici_hata(kayit.get("hata")) or bos_yanitli(kayit)
+
+
+def bos_yanitli(kayit: dict) -> bool:
+    """
+    Boş yanıt kuralı eklenmeden önce kaydedilmiş, Ollama'nın metin döndürmediği çağrılar
+    (11/2026'da phi4-mini'nin pal ve zero_shot kayıtları). pal_dogrulama'da PAL kısmı boş ve yine de
+    kod aranmışsa (PAL döngüye girip hata verdiğinde kod aranmaz, kod_hatasi boş kalır).
+    """
+    if kayit.get("hata") or kayit.get("on_kontrol"):
         return False
-    return any(i in hata for i in GECICI_HATA_ISARETLERI)
+    ham = kayit.get("ham_cikti") or ""
+    if kayit.get("yontem") == "pal_dogrulama":
+        _, ayrac, pal_kismi = ham.partition("### PAL çıktısı")
+        return bool(ayrac) and not pal_kismi.strip() and kayit.get("kod_hatasi") == KOD_YOK
+    return not ham.strip()
 
 
 def tamamlananlar(klasor: Path) -> set[tuple[str, str, str]]:

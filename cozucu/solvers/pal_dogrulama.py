@@ -17,6 +17,7 @@ Yalnızca biri derse anlaşmazlıktır; CoT önceliği burada da geçerlidir.
 çalışır. Aynı modelin iki yolu aynı yanlışa düşebildiği için farklı model ikinci görüş sağlar.
 İki model de yerelse 8 GB VRAM'de her soruda model değiştirme maliyeti vardır.
 """
+from cozucu.model_client import gecici_hata
 from cozucu.solvers import cot, pal
 from cozucu.verifiers.guven import guven_hesapla
 from cozucu.verifiers.uzlasma import uzlasiyor_mu
@@ -65,6 +66,8 @@ def coz(model: str, soru: str, ornek: dict | None = None) -> dict:
         dogrulama_var=bool(dogrulama),
     )
     hatalar = [h for h in (c["hata"], p["hata"]) if h]
+    # Bir kısım geçici hatayla (bağlantı, zaman aşımı, boş yanıt) düştüyse sonuç eksiktir: yeniden denensin
+    gecici = [h for h in hatalar if gecici_hata(h)]
     sonuc = {
         "tahmin": tahmin,
         "tanimsiz": tanimsiz,
@@ -73,7 +76,7 @@ def coz(model: str, soru: str, ornek: dict | None = None) -> dict:
         "sure_sn": round(c["sure_sn"] + p["sure_sn"], 2),
         "token": c["token"] + p["token"],
         "girdi_token": c.get("girdi_token", 0) + p.get("girdi_token", 0),
-        "hata": hatalar[0] if len(hatalar) == 2 else None,
+        "hata": gecici[0] if gecici else (hatalar[0] if len(hatalar) == 2 else None),
         "kod": p["kod"],
         "kod_hatasi": p["kod_hatasi"],
         "kod_ciktisi": p["kod_ciktisi"],
