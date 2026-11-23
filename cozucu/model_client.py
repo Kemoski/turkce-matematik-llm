@@ -24,7 +24,8 @@ BOS_YANIT = "Boş yanıt: model metin üretmedi"
 GECICI_HATA_ISARETLERI = ("bağlanılamadı", "Zaman aşımı", "HTTP hatası: 429", "HTTP hatası: 5", "Boş yanıt")
 # Modelin kendi başarısızlığı: sıcaklık 0'da tekrar denense de aynı sonuç çıkar. Ollama döngüye giren
 # üretimi bu mesajla (HTTP 500) keser; kayıt cevapsız (yanlış) olarak kalır, soru yeniden denenmez.
-KALICI_HATA_ISARETLERI = ("token repeat limit",)
+HEMEN_DURDU = "Model cevap yazmadan durdu (yeniden yüklemeden sonra da boş)"
+KALICI_HATA_ISARETLERI = ("token repeat limit", "cevap yazmadan durdu")
 
 
 def gecici_hata(hata: str | None) -> bool:
@@ -106,6 +107,43 @@ def uret(model: str, prompt: str, sicaklik: float | None = None, tohum: int | No
     anahtar = _onbellek_anahtari(govde)
     if anahtar in _onbellek:
         return dict(_onbellek[anahtar])  # sure_sn, yanıtın ilk üretildiği çağrının gerçek süresidir
+    sonuc = _istek(govde, url, zaman_asimi)
+    if supheli_mi(sonuc):
+        # Uzun çalışmalarda Ollama'nın model süreci bozulabiliyor (11/2026, phi4-mini: boş, anlamsız ya da
+        # döngüye giren çıktılar; yeni başlatılınca aynı sorular düzgün çözüldü). Model bellekten
+        # boşaltılıp istek bir kez tekrarlanır. Sıcaklık 0'da sağlıklı model aynı cevabı verir.
+        model_bosalt(model, url)
+        sonuc = {**_istek(govde, url, zaman_asimi), "yeniden_yuklendi": True}
+    if not sonuc["hata"] and not sonuc["metin"].strip():
+        return {**sonuc, "hata": HEMEN_DURDU}  # yeniden yüklemeden sonra da boş: modelin kendi cevabı
+    if anahtar and not sonuc["hata"]:
+        _onbellege_yaz(anahtar, sonuc)
+    return sonuc
+
+
+def dejenere_mi(metin: str, pencere: int = 200, en_az_farkli: int = 20) -> bool:
+    """Son `pencere` kelimede `en_az_farkli`'dan az farklı kelime: "Mark Mark Mark…" gibi bozuk çıktı."""
+    kelimeler = metin.split()
+    return len(kelimeler) >= pencere and len(set(kelimeler[-pencere:])) < en_az_farkli
+
+
+def supheli_mi(sonuc: dict) -> bool:
+    """Boş yanıt, Ollama'nın döngü kesmesi, token sınırına dayanma ya da anlamsız tekrar."""
+    if sonuc["hata"]:
+        return "token repeat limit" in sonuc["hata"]
+    return (not sonuc["metin"].strip() or sonuc.get("bitis") == "length" or dejenere_mi(sonuc["metin"]))
+
+
+def model_bosalt(model: str, url: str = OLLAMA_URL) -> None:
+    """Modeli Ollama belleğinden boşaltır; sonraki istek modeli temiz bir süreçte yeniden yükler."""
+    try:
+        requests.post(f"{url}/api/generate", json={"model": model, "keep_alive": 0}, timeout=60)
+    except requests.RequestException:
+        pass
+
+
+def _istek(govde: dict, url: str, zaman_asimi: float) -> dict:
+    govde = dict(govde)
     baslangic = time.perf_counter()
     try:
         yanit = requests.post(f"{url}/api/chat", json=govde, timeout=zaman_asimi)
@@ -115,19 +153,14 @@ def uret(model: str, prompt: str, sicaklik: float | None = None, tohum: int | No
             yanit = requests.post(f"{url}/api/chat", json=govde, timeout=zaman_asimi)
         yanit.raise_for_status()
         veri = yanit.json()
-        sonuc = {
+        return {
             "metin": veri.get("message", {}).get("content", ""),
             "token": int(veri.get("eval_count") or 0),
             "girdi_token": int(veri.get("prompt_eval_count") or 0),
             "sure_sn": round(time.perf_counter() - baslangic, 2),
             "hata": None,
+            "bitis": veri.get("done_reason"),
         }
-        if not sonuc["metin"].strip():
-            # Ollama bazen token üretip boş metin döndürüyor (11/2026, phi4-mini); cevap değil, arızadır
-            return {**sonuc, "hata": BOS_YANIT}
-        if anahtar:
-            _onbellege_yaz(anahtar, sonuc)
-        return sonuc
     except requests.Timeout:
         hata = f"Zaman aşımı ({zaman_asimi} sn)"
     except requests.ConnectionError:
@@ -137,7 +170,7 @@ def uret(model: str, prompt: str, sicaklik: float | None = None, tohum: int | No
     except (requests.RequestException, ValueError) as e:
         hata = f"Ollama isteği başarısız: {e}"
     return {"metin": "", "token": 0, "girdi_token": 0,
-            "sure_sn": round(time.perf_counter() - baslangic, 2), "hata": hata}
+            "sure_sn": round(time.perf_counter() - baslangic, 2), "hata": hata, "bitis": None}
 
 
 def uret_n(model: str, prompt: str, n: int, sicaklik: float, tohum: int | None = None) -> list[dict]:

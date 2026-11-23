@@ -55,7 +55,12 @@ KOD_YOK = "Model çıktısında Python kodu bulunamadı"  # verifiers/kod_calist
 
 
 def gecici_hata_mi(kayit: dict) -> bool:
-    """Kayıt yeniden denenmeli mi: geçici hata ya da (eski kayıtlarda) hatasız görünen boş yanıt."""
+    """
+    Kayıt yeniden denenmeli mi: geçici hata, (eski kayıtlarda) hatasız görünen boş yanıt ya da ön kontrol
+    kapalıyken ön kontrolün modeli çağırmadan reddettiği soru (ana sette ön kontrol kapalıdır).
+    """
+    if kayit.get("on_kontrol") and not ayarlar.ON_KONTROL:
+        return True
     return gecici_hata(kayit.get("hata")) or bos_yanitli(kayit)
 
 

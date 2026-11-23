@@ -30,7 +30,7 @@ import sys
 import time
 from pathlib import Path
 
-from cozucu import model_client
+from cozucu import ayarlar, model_client
 from cozucu.ayarlar import ANA_SET, SONUC_KLASORU
 from cozucu.veri import jsonl_oku
 from eval.calistir import calistir, hucre_basina, tamamlananlar, veri_ozeti
@@ -172,6 +172,9 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     if not args.veri.exists():
         sys.exit(f"Veri seti yok: {args.veri}. Önce: python -m data.ana_set_olustur")
+    # Ana setin soruları elle etiketlendi, hepsi geçerli: kural tabanlı ön kontrol (tanımsız fonksiyon
+    # yakalayıcı) burada kapalı. Açıkken 3 geçerli soruyu (d(q), f^{-1}, f^a gösterimleri) reddetmişti.
+    ayarlar.ON_KONTROL = False
 
     modeller = [m.strip() for m in args.model.split(",")] if args.model else None
     satirlar = model_suz(tablo(args.veri, args.cikti, modeller), modeller)
@@ -224,6 +227,15 @@ def hepsini_calistir(args, modeller: list[str] | None, iz: str | None, son_zaman
     geçici hata) sonsuz döngüye girmemek için tümüyle durur ve nedenini yazar.
     """
     toplam = 0
+    kurulu = set(model_client.modelleri_listele())
+    eksik = [m for m in (modeller or []) if kurulu and m not in kurulu]
+    if eksik:
+        # Kurulu olmayan modelle çalışmak her soruya kalıcı "model bulunamadı" kaydı yazardı
+        print(f"UYARI: Ollama'da kurulu olmayan model(ler) atlanıyor: {', '.join(eksik)} "
+              f"(kurmak için: ollama pull <ad>)")
+        modeller = [m for m in modeller if m not in eksik]
+        if not modeller:
+            return 0
     while True:
         bekleyen = [(p, d) for p, d in model_suz(tablo(args.veri, args.cikti, modeller), modeller)
                     if d["kalan"] > 0]

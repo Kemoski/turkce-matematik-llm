@@ -34,6 +34,8 @@ class SahteOllama:
         self.cagrilar: list[dict] = []
         self.kapali = False
         self.zaman_asimi = False
+        self.bosaltmalar = 0  # model_bosalt (keep_alive 0) istekleri
+        self.eval_count = None  # verilirse yanıttaki eval_count bu olur (boş metin + çok token)
         self._uretici = lambda prompt, govde: "Cevap: 0"
 
     def yanitla(self, uretici):
@@ -54,11 +56,14 @@ class SahteOllama:
             raise requests.ConnectionError("kapalı")
         if self.zaman_asimi:
             raise requests.Timeout("zaman aşımı")
+        if url.endswith("/api/generate") and "keep_alive" in json:  # model_bosalt
+            self.bosaltmalar += 1
+            return SahteYanit({})
         self.cagrilar.append(json)
         prompt = json["messages"][-1]["content"]
         metin = self._uretici(prompt, json)
         return SahteYanit({"message": {"role": "assistant", "content": metin},
-                           "eval_count": len(metin.split()), "prompt_eval_count": len(prompt.split())})
+                           "eval_count": len(metin.split()) if self.eval_count is None else self.eval_count, "prompt_eval_count": len(prompt.split())})
 
 
 @pytest.fixture(autouse=True)

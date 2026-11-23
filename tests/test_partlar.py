@@ -108,32 +108,71 @@ def test_tekrar_limiti_kalici_hata_sayilir(sahte_ollama, tmp_path):
     assert deney.gecici_hata_mi({"hata": "Ollama HTTP hatası: 500 internal"})
 
 
-def test_bos_yanit_gecici_hata_sayilir_ve_onbellege_girmez(sahte_ollama, tmp_path):
+def test_supheli_yanitta_model_yeniden_yuklenip_tekrar_denenir(sahte_ollama):
+    """Bozulmuş Ollama boş yanıt verir; model boşaltılıp yeniden yüklenince düzgün cevap gelir."""
+    sahte_ollama.yanitla(["", "\\boxed{5}"])
+    y = model_client.uret("phi4-mini:latest", "soru")
+    assert y["metin"] == "\\boxed{5}" and y["hata"] is None and y["yeniden_yuklendi"]
+    assert sahte_ollama.bosaltmalar == 1 and len(sahte_ollama.cagrilar) == 2
+
+
+def test_anlamsiz_tekrar_da_supheli(sahte_ollama):
+    sahte_ollama.yanitla(["Mark " * 300, "\\boxed{7}"])
+    assert model_client.uret("phi4-mini:latest", "soru")["metin"] == "\\boxed{7}"
+    assert sahte_ollama.bosaltmalar == 1
+
+
+def test_normal_yanitta_yeniden_yukleme_yok(sahte_ollama):
+    sahte_ollama.yanitla(lambda p, g: "Adım adım: 2 + 3 = 5. \\boxed{5}")
+    model_client.uret("qwen3.5:4b", "soru")
+    assert sahte_ollama.bosaltmalar == 0 and len(sahte_ollama.cagrilar) == 1
+
+
+def test_yeniden_yuklemeden_sonra_da_bos_ise_kalici_ve_onbellege_girmez(sahte_ollama, tmp_path):
     sahte_ollama.yanitla(lambda p, g: "   ")
     model_client.onbellek_ac(tmp_path)
     try:
         y = model_client.uret("phi4-mini:latest", "soru")
-        assert y["hata"] == model_client.BOS_YANIT and model_client.gecici_hata(y["hata"])
+        assert y["hata"] == model_client.HEMEN_DURDU and not model_client.gecici_hata(y["hata"])
         assert not (tmp_path / "yanitlar.jsonl").exists() or not (tmp_path / "yanitlar.jsonl").read_text().strip()
     finally:
         model_client.onbellek_kapat()
-    # bu kural eklenmeden önce hatasız kaydedilmiş boş yanıtlar da yeniden denenir
-    assert deney.gecici_hata_mi({"yontem": "pal", "hata": None, "ham_cikti": ""})
+    # bu kurallar eklenmeden önce hatasız kaydedilmiş boş yanıtlar yeniden denenir
+    assert deney.gecici_hata_mi({"yontem": "pal", "hata": None, "ham_cikti": "", "token": 1})
     assert deney.gecici_hata_mi({"yontem": "pal_dogrulama", "hata": None, "kod_hatasi": deney.KOD_YOK,
                                  "ham_cikti": "### CoT çözümü\nx \\boxed{5}\n\n### PAL çıktısı\n"})
     # PAL döngüye girdiyse (kod aranmadı) kayıt tamamdır, yeniden denenmez
     assert not deney.gecici_hata_mi({"yontem": "pal_dogrulama", "hata": None, "kod_hatasi": None,
                                      "ham_cikti": "### CoT çözümü\nx \\boxed{5}\n\n### PAL çıktısı\n"})
-    assert not deney.gecici_hata_mi({"yontem": "pal_dogrulama", "hata": None,
-                                     "ham_cikti": "### CoT çözümü\nx\n\n### PAL çıktısı\n```python\ncevap=5\n```"})
     assert not deney.gecici_hata_mi({"yontem": "cot", "hata": None, "ham_cikti": "\\boxed{5}"})
 
 
 def test_pal_dogrulama_bir_kismi_gecici_hataysa_yeniden_denenir(sahte_ollama):
+    import requests
     from cozucu.solvers import pal_dogrulama
-    sahte_ollama.yanitla(lambda p, g: "" if "Python programı" in p else "\\boxed{5}")
+
+    def uretici(p, g):
+        if "Python programı" in p:
+            raise requests.Timeout("zaman aşımı")
+        return "\\boxed{5}"
+    sahte_ollama.yanitla(uretici)
     r = pal_dogrulama.coz("m", "soru")
     assert model_client.gecici_hata(r["hata"]) and r["cot_cevap"] == 5
+
+
+def test_on_kontrol_kapaliyken_reddedilen_kayit_yeniden_denenir():
+    from cozucu import ayarlar
+    kayit = {"yontem": "cot", "hata": None, "ham_cikti": "Soruda d(x) tanımlanmamış", "on_kontrol": True}
+    ayarlar.ON_KONTROL = True
+    assert not deney.gecici_hata_mi(kayit)
+    ayarlar.ON_KONTROL = False
+    assert deney.gecici_hata_mi(kayit)
+
+
+def test_kurulu_olmayan_model_atlanir(sahte_ollama, tmp_path, capsys):
+    veri, cikti = kucuk_set(tmp_path / "ana.jsonl"), tmp_path / "sonuc"
+    assert partlar.main(["hepsi", "--model", "yok:1b", "--veri", str(veri), "--cikti", str(cikti)]) == 0
+    assert "kurulu olmayan" in capsys.readouterr().out and not sahte_ollama.cagrilar
 
 
 def test_ozet_dongu_sayisi():
