@@ -1,0 +1,19 @@
+{
+ "maddeler": [
+  "Sayfa yapısı uygun mu?",
+  "Şekil ve çizelge başlık ve içerikleri uygun mu?",
+  "Denklem yazımları uygun mu?",
+  "İç kapak, onay sayfası, Proje bildirimi, özet, abstract, önsöz ve/veya teşekkür uygun yazıldı mı?",
+  "Proje yazımı; Giriş, Kaynak Araştırması, Materyal ve Yöntem (veya Teorik Esaslar), Araştırma Bulguları ve Tartışma, Sonuçlar ve Öneriler sıralamasında mıdır?",
+  "Kaynaklar soyadı sırasına göre verildi mi?",
+  "Kaynaklarda verilen her bir yayına proje içerisinde atıfta bulunuldu mu?",
+  "Kaynaklar açıklanan yazım kuralına uygun olarak yazıldı mı?",
+  "Proje içerisinde kullanılan şekil ve çizelgelerde kullanılan ifadeler Türkçe’ye çevrilmiş mi? (Latince ve Özel kelimeler hariçtir)",
+  "Projenin içindekiler kısmı, proje içerisinde verilen başlıklara uygun hazırlanmış mı?"
+ ],
+ "notlar": [
+  "Yukarıdaki verilen cevapların doğruluğunu kabul ediyorum.",
+  "*Bitirme projesi/araştırma projeleri Teknoloji Fakültesi proje yazım kurallarına uygun olarak hazırlanmalıdır. Projeler teslim edilmeden önce yukarıdaki kontrol listesi öğrenci ve danışman tarafından imzalanmalıdır. Bu sayfa tez teslimi esnasında en üst sayfa olarak verilmelidir.",
+  "*Proje ilk savunmaya sunulacağında spiral cilt veya clip dosya formunda teslim edilmelidir."
+ ]
+}
