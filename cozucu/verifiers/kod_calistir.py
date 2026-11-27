@@ -73,7 +73,7 @@ for ad, v in alan.items():
 ara = ara[:25]
 
 c = alan["cevap"]
-if isinstance(c, str) and c.strip().upper().replace("İ", "I") == "TANIMSIZ":
+if isinstance(c, str) and c.strip().upper().replace("İ", "I") in ("TANIMSIZ", "UNDEFINED"):
     print("%(isaret)s" + json.dumps({"tanimsiz": True, "ara": ara}))
     sys.exit(0)
 if isinstance(c, dict):

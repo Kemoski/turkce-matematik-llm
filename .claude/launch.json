@@ -3,13 +3,13 @@
   "configurations": [
     {
       "name": "web",
-      "runtimeExecutable": "python",
+      "runtimeExecutable": "C:/Users/hp/venvs/llm_soru/Scripts/python.exe",
       "runtimeArgs": ["-m", "api.sunucu"],
       "port": 8000
     },
     {
       "name": "streamlit",
-      "runtimeExecutable": "python",
+      "runtimeExecutable": "C:/Users/hp/venvs/llm_soru/Scripts/python.exe",
       "runtimeArgs": ["-m", "streamlit", "run", "app/streamlit_app.py", "--server.headless", "true", "--server.port", "8501"],
       "port": 8501
     }

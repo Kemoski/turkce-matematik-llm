@@ -249,6 +249,24 @@ zorlukta takılıyor) üretir; grafik ve Excel'deki zorluk adları Kolay / Orta 
 Excel dosyasında **Konu × Zorluk** sayfası vardır. Web arayüzünde test setinden soru getirirken
 "Ana set" seçilip konu ve zorluk filtrelenebilir.
 
+## 5d. Dil deneyi: aynı sorular İngilizce
+
+Ana setteki 1162 sorunun aynıları İngilizce metinleriyle ve **İngilizce prompt şablonlarıyla** çözülür,
+sonra Türkçe sonuçlarla soru soru karşılaştırılır. Türkçe şablonlar ve Türkçe sonuçlar değişmez.
+Öz-tutarlılık (cot_sc) süre nedeniyle çalıştırılmaz; zero_shot, cot, pal ve pal_dogrulama çalışır.
+
+```powershell
+python -m data.ana_set_olustur --dil en          # data/ana_set_en.jsonl (aynı sorular, aynı sıra)
+python -m eval.partlar --dil en --model qwen3.5:4b                    # liste ve süre tahmini
+python -m eval.partlar hepsi --dil en --model qwen3.5:4b,gemma4:e4b   # çalıştır → results/ana_en
+python -m eval.dil_karsilastir                   # results/ana ↔ results/ana_en → results/ana_en/dil
+```
+
+`--dil en` setin dilini denetler (İngilizce talimatla Türkçe soru çözülmez) ve kayıtlara
+`prompt_dili: en` yazar. Karşılaştırma yalnızca iki dilde de çözülmüş (id, model, yöntem) üçlülerini
+kullanır ve her model × yöntem için McNemar testi uygular. İki bilgisayar aynı `ana_set_en.jsonl`
+dosyasını kullanmalıdır (parmak izi listede görünür).
+
 ## 6. Arayüz
 
 **Web arayüzü (önerilen, HTML/CSS/JS):**

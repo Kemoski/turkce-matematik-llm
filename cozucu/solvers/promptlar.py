@@ -82,8 +82,89 @@ Hata:
 {hata}"""
 
 
+# ---------------------------------------------------------------------------------------------
+# İngilizce şablonlar (dil deneyi): Türkçe şablonların birebir çevirisi. ayarlar.PROMPT_DILI = "en"
+# iken doldur() Türkçe şablonun yerine bunları kullanır; Türkçe şablonlar ve sonuçları değişmez.
+# "Soruyu Türkçe olarak çöz" ifadesi yerine dil belirtilmez (soru İngilizce olduğundan).
+UNDEFINED_RULE = ("If the question has missing information, is self-contradictory or asks for something that is "
+                  "not defined (e.g. a function that was never given, an equation with no real solution), do not "
+                  "make up a number: write \\boxed{UNDEFINED} and explain why in one sentence.")
+
+ZERO_SHOT_EN = """Give only the numerical answer to the following math question. Do not write an explanation.
+Write the answer inside \\boxed{}. Example: \\boxed{42}
+""" + UNDEFINED_RULE + """
+Question: {soru}"""
+
+COT_EN = """You are a math teacher. Solve the question step by step.
+Briefly write the operation you perform at each step.
+At the end, write only the final numerical answer inside \\boxed{}. Example: \\boxed{42}
+""" + UNDEFINED_RULE + """
+Question: {soru}"""
+
+PAL_EN = """Write a Python program that solves the following math question.
+Rules:
+- You may only use the math, fractions and sympy libraries.
+- Assign the result to a variable named `cevap`.
+- Give the code in a single ```python ... ``` block and write no other explanation.
+- If the question is missing information, contradictory or asks for something undefined, assign cevap = "UNDEFINED" and write the reason in a comment.
+
+{ornekler}
+Question: {soru}"""
+
+PAL_EXAMPLES = """Example 1
+Question: Ali has 12 apples. He gives one third of the apples to his brother, then buys 5 more apples. How many apples does Ali have?
+```python
+apples = 12
+apples = apples - apples / 3
+apples = apples + 5
+cevap = apples
+```
+
+Example 2
+Question: If fx = 2x^2 - 3X + 1, what is f(3)?
+```python
+import sympy
+x = sympy.Symbol("x")
+f = 2*x**2 - 3*x + 1
+cevap = f.subs(x, 3)
+```
+
+Example 3
+Question: If f(x) = x² - 2x - 3 and f(a) = 5, what is the positive value of a?
+```python
+import sympy
+x = sympy.Symbol("x")
+f = x**2 - 2*x - 3
+roots = sympy.solve(sympy.Eq(f, 5), x)          # solve the equation f(x) = 5
+positive = [r for r in roots if r.is_real and r > 0]
+cevap = positive[0]
+```
+"""
+
+PAL_DUZELTME_EN = """The Python code you wrote for the question below raised an error when it was run.
+Fix the code. The same rules apply: only math, fractions, sympy; the result in the `cevap` variable;
+the code in a single ```python ... ``` block, no other explanation.
+
+Question: {soru}
+
+Previous code:
+```python
+{kod}
+```
+
+Error:
+{hata}"""
+
+INGILIZCE = {ZERO_SHOT: ZERO_SHOT_EN, COT: COT_EN, PAL: PAL_EN, PAL_DUZELTME: PAL_DUZELTME_EN}
+
+
 def doldur(sablon: str, soru: str, **ekler: str) -> str:
-    metin = sablon.replace("{ornekler}", PAL_ORNEKLERI) if "{ornekler}" in sablon else sablon
+    from cozucu import ayarlar
+    ingilizce = ayarlar.PROMPT_DILI == "en"
+    if ingilizce:
+        sablon = INGILIZCE.get(sablon, sablon)
+    ornekler = PAL_EXAMPLES if ingilizce else PAL_ORNEKLERI
+    metin = sablon.replace("{ornekler}", ornekler) if "{ornekler}" in sablon else sablon
     for ad, deger in ekler.items():
         metin = metin.replace("{" + ad + "}", deger)
     return metin.replace("{soru}", soru.strip())

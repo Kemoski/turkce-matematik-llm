@@ -140,7 +140,7 @@ def kayit_olustur(ornek: dict, model: str, yontem: str, sonuc: dict, veri: str |
         "ayarlar": {"sicaklik": ayarlar.SICAKLIK, "cot_sc_m": COT_SC_M, "cot_sc_sicaklik": COT_SC_SICAKLIK,
                     "dusunme": ayarlar.DUSUNME, "on_kontrol": ayarlar.ON_KONTROL,
                     "pal_duzeltme": ayarlar.PAL_DUZELTME, "cot_taban_guven": ayarlar.COT_TABAN_GUVEN,
-                    "prompt_surumu": PROMPT_SURUMU, "veri_ozeti": veri},
+                    "prompt_surumu": PROMPT_SURUMU, "prompt_dili": ayarlar.PROMPT_DILI, "veri_ozeti": veri},
     })
     return kayit
 

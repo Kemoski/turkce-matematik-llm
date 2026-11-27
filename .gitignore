@@ -8,5 +8,6 @@ venv/
 etiketleme/
 # Ana set çıktıları soru metinleri içerir (lisans): depoya girmez, bilgisayarlar arasında doğrudan paylaşılır
 data/ana_set.jsonl
+data/ana_set_en.jsonl
 data/ana_set_secim.csv
 data/ana_set_ceviri_bekleyen.csv

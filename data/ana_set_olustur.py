@@ -30,7 +30,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from cozucu.ayarlar import ANA_SET, ETIKET_KLASORU, TOHUM
+from cozucu.ayarlar import ANA_SET, ANA_SET_EN, ETIKET_KLASORU, TOHUM
 from cozucu.cevap import sayiya_cevir
 from data.pilot_seti_olustur import jsonl_yaz
 
@@ -170,15 +170,25 @@ def kayit(satir: pd.Series, ingilizce: bool = False) -> dict:
     }
 
 
-def ana_set(klasor: Path = ETIKET_KLASORU, hucre: int = 100, ingilizce_dahil: bool = False):
-    """(jsonl kayıtları, seçim tablosu, çeviri bekleyenler, elenenler) döndürür."""
+def ana_set(klasor: Path = ETIKET_KLASORU, hucre: int = 100, ingilizce_dahil: bool = False, dil: str = "tr"):
+    """
+    (jsonl kayıtları, seçim tablosu, çeviri bekleyenler, elenenler) döndürür.
+    dil="en": seçim Türkçe setle birebir aynıdır (aynı sorular, aynı sıra), yalnızca soru metni İngilizcedir.
+    """
     df = ceviri_ekle(etiketleri_oku(klasor), Path(klasor) / "ceviriler.csv")
     uygun, elenen = kullanilabilir(df)
     secim = sec(uygun, hucre)
     turkce = ~secim["soru_tr"].map(_bos)
-    kayitlar = [kayit(r) for _, r in secim[turkce].iterrows()]
-    if ingilizce_dahil:
-        kayitlar += [kayit(r, ingilizce=True) for _, r in secim[~turkce].iterrows()]
+    if dil == "en":
+        secilen = secim[turkce]  # Türkçe sette olan soruların İngilizcesi: iki set eşleşsin
+        eksik = secilen[secilen["soru_en"].map(_bos)]["soru_id"].tolist()
+        if eksik:
+            raise ValueError(f"İngilizce metni boş sorular var: {eksik[:10]}")
+        kayitlar = [kayit(r, ingilizce=True) for _, r in secilen.iterrows()]
+    else:
+        kayitlar = [kayit(r) for _, r in secim[turkce].iterrows()]
+        if ingilizce_dahil:
+            kayitlar += [kayit(r, ingilizce=True) for _, r in secim[~turkce].iterrows()]
     sira = {t: i for i, t in enumerate(["sozel", "denklem", "fonksiyon", "sayilar"])}
     # Hücre içi sıra karışık ama sabit: deney "hücrenin ilk N sorusunu" aldığı için kimliğe göre
     # sıralansaydı ilk N soru tek kaynaktan (ör. hepsi DeepMind) gelirdi.
@@ -202,12 +212,18 @@ def main():
     p = argparse.ArgumentParser(description="Etiketlenmiş Excel'lerden ana test setini kurar")
     p.add_argument("--klasor", type=Path, default=ETIKET_KLASORU)
     p.add_argument("--hucre", type=int, default=100, help="her konu × zorluk hücresinden alınacak soru sayısı")
-    p.add_argument("--cikti", type=Path, default=ANA_SET)
+    p.add_argument("--cikti", type=Path, default=None, help="varsayılan: data/ana_set.jsonl (en: data/ana_set_en.jsonl)")
     p.add_argument("--ingilizce-dahil", action="store_true",
                    help="Türkçesi olmayan seçilmiş soruları İngilizce metinle sete ekle (dil = en)")
+    p.add_argument("--dil", choices=["tr", "en"], default="tr",
+                   help="en: Türkçe setteki soruların aynılarını İngilizce metinleriyle yazar (dil deneyi)")
     a = p.parse_args()
-    kayitlar, secim, bekleyen, elenen = ana_set(a.klasor, a.hucre, a.ingilizce_dahil)
+    a.cikti = a.cikti or (ANA_SET_EN if a.dil == "en" else ANA_SET)
+    kayitlar, secim, bekleyen, elenen = ana_set(a.klasor, a.hucre, a.ingilizce_dahil, a.dil)
     jsonl_yaz(kayitlar, a.cikti)
+    if a.dil == "en":
+        print(f"İngilizce set: {len(kayitlar)} soru → {a.cikti}")
+        return
     secim.to_csv(a.cikti.with_name("ana_set_secim.csv"), index=False, encoding="utf-8-sig")
     bekleyen.to_csv(a.cikti.with_name("ana_set_ceviri_bekleyen.csv"), index=False, encoding="utf-8-sig")
     print(f"Seçilen soru sayısı (hücre başına en fazla {a.hucre}):")

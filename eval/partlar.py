@@ -31,7 +31,7 @@ import time
 from pathlib import Path
 
 from cozucu import ayarlar, model_client
-from cozucu.ayarlar import ANA_SET, SONUC_KLASORU
+from cozucu.ayarlar import ANA_SET, ANA_SET_EN, SONUC_KLASORU
 from cozucu.veri import jsonl_oku
 from eval.calistir import calistir, hucre_basina, tamamlananlar, veri_ozeti
 
@@ -55,13 +55,21 @@ PILOT_SURESI = {
 }
 VARSAYILAN_SURE = 15.0
 ONBELLEKTEN = {"pal_dogrulama"}  # model çalışmaz; kalan süreye eklenmez
+# Dil deneyi (--dil en): aynı sorular İngilizce; öz-tutarlılık (3 çağrı, en pahalı) çalıştırılmaz
+EN_CIKTI = SONUC_KLASORU / "ana_en"
+
+
+def asamalar() -> list[tuple]:
+    if ayarlar.PROMPT_DILI == "en":
+        return [a for a in ASAMALAR if "cot_sc" not in a[2]]
+    return ASAMALAR
 
 
 def parcalar(modeller: list[str] | None = None) -> list[dict]:
     """Tüm parçalar, sırayla 1'den numaralı. Listede olmayan modeller sona eklenir (--model ile)."""
     sonuc = []
     tum_modeller = MODELLER + [m for m in (modeller or []) if m not in MODELLER]
-    for hucre, asama, yontemler in ASAMALAR:
+    for hucre, asama, yontemler in asamalar():
         for model in tum_modeller:
             sonuc.append({"no": len(sonuc) + 1, "asama": asama, "hucre": hucre,
                           "modeller": [model], "yontemler": yontemler})
@@ -112,7 +120,7 @@ def asama_artislari(veri: Path) -> dict:
     """Her aşama için, aynı yöntemlerin önceki aşamalarında olmayan soru kimlikleri."""
     onceki: dict[tuple, set[str]] = {}
     artis = {}
-    for hucre, asama, yontemler in ASAMALAR:
+    for hucre, asama, yontemler in asamalar():
         gorulen = onceki.setdefault(tuple(yontemler), set())
         idler = [str(o["id"]) for o in sorular(veri, hucre)]
         artis[asama] = [i for i in idler if i not in gorulen]
@@ -164,14 +172,23 @@ def tabloyu_yazdir(satirlar: list[tuple[dict, dict]]) -> None:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Ana set deneyini parçalar hâlinde çalıştırır.")
     ap.add_argument("parca", nargs="?", default=None, help="parça numarası ya da 'sonraki'; boşsa liste")
-    ap.add_argument("--veri", type=Path, default=ANA_SET)
-    ap.add_argument("--cikti", type=Path, default=VARSAYILAN_CIKTI)
+    ap.add_argument("--veri", type=Path, default=None, help="varsayılan: data/ana_set.jsonl (en: data/ana_set_en.jsonl)")
+    ap.add_argument("--cikti", type=Path, default=None, help="varsayılan: results/ana (en: results/ana_en)")
+    ap.add_argument("--dil", choices=["tr", "en"], default="tr",
+                    help="en: İngilizce set ve İngilizce prompt şablonlarıyla dil deneyi (öz-tutarlılık hariç)")
     ap.add_argument("--dakika", type=float, default=None, help="en fazla bu kadar dakika çalış")
     ap.add_argument("--model", default=None,
                     help="yalnızca bu modellerin parçaları (virgüllü); iki bilgisayarda bölüşmek için")
     args = ap.parse_args(argv)
+    ayarlar.PROMPT_DILI = args.dil
+    args.veri = args.veri or (ANA_SET_EN if args.dil == "en" else ANA_SET)
+    args.cikti = args.cikti or (EN_CIKTI if args.dil == "en" else VARSAYILAN_CIKTI)
     if not args.veri.exists():
-        sys.exit(f"Veri seti yok: {args.veri}. Önce: python -m data.ana_set_olustur")
+        sys.exit(f"Veri seti yok: {args.veri}. Önce: python -m data.ana_set_olustur" + (" --dil en" if args.dil == "en" else ""))
+    # Setin dili ile prompt dili aynı olmalı (İngilizce talimatla Türkçe soru çözülmesin)
+    ilk = next(iter(jsonl_oku(args.veri)), {})
+    if (ilk.get("dil") or "tr") != args.dil:
+        sys.exit(f"{args.veri.name} setinin dili '{ilk.get('dil') or 'tr'}', ama --dil {args.dil} verildi.")
     # Ana setin soruları elle etiketlendi, hepsi geçerli: kural tabanlı ön kontrol (tanımsız fonksiyon
     # yakalayıcı) burada kapalı. Açıkken 3 geçerli soruyu (d(q), f^{-1}, f^a gösterimleri) reddetmişti.
     ayarlar.ON_KONTROL = False

@@ -70,7 +70,7 @@ class SahteOllama:
 def ayarlari_koru(monkeypatch):
     """Deney betiği ve arayüz bazı ayarları çalışma anında değiştirir; testler arası sızmasın."""
     from cozucu import ayarlar
-    for ad in ("SICAKLIK", "DUSUNME", "ON_KONTROL", "PAL_DUZELTME", "COT_TABAN_GUVEN"):
+    for ad in ("SICAKLIK", "DUSUNME", "ON_KONTROL", "PAL_DUZELTME", "COT_TABAN_GUVEN", "PROMPT_DILI"):
         monkeypatch.setattr(ayarlar, ad, getattr(ayarlar, ad))
 
 
