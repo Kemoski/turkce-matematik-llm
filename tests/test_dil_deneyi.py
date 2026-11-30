@@ -87,6 +87,6 @@ def test_dil_karsilastir(tmp_path):
     yaz(tmp_path / "en", [True, True, True, True, True, False])
     t = dil_karsilastir.dil_karsilastir(tmp_path / "tr", tmp_path / "en", tmp_path / "c")
     o = t["dil_ozet"].iloc[0]
-    assert o["n"] == 6 and o["turkce"] == pytest.approx(33.3) and o["ingilizce"] == pytest.approx(83.3)
-    assert o["yalniz_en_dogru"] == 3 and o["yalniz_tr_dogru"] == 0
+    assert o["n"] == 6 and o["turkce"] == pytest.approx(33.3) and o["hedef"] == pytest.approx(83.3)
+    assert o["yalniz_hedef_dogru"] == 3 and o["yalniz_tr_dogru"] == 0
     assert (tmp_path / "c" / "dil_cubuk.png").exists() and set(t["dil_zorluk"]["zorluk"]) == {"Kolay", "Orta", "Zor"}

@@ -3,7 +3,8 @@ Model çıktısından sayısal cevabı ayıklama ve cevap karşılaştırma.
 
 Öncelik: \\boxed{} > "Cevap: ..." > metindeki son sayı.
 Türkçe ve İngilizce sayı biçimleri desteklenir: 3,5 = 3.5; 1.000 = 1000;
-1,000 = 1000; 7/2 = 3.5; %, $, ₺ ve TL temizlenir.
+1,000 = 1000; 7/2 = 3.5; %, $, ₺ ve TL temizlenir. Arapça (٣٫٥) ve tam genişlikli (１２)
+rakamlar önce ASCII'ye çevrilir.
 """
 import math
 import re
@@ -17,9 +18,23 @@ CEVAP_DESENI = re.compile(r"cevap\s*[:=]\s*(.+)", re.IGNORECASE)
 DUSUNCE_DESENI = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 
 
+# Arapça (٠-٩), Farsça (۰-۹) ve tam genişlikli Çince (０-９) rakamlar ile ayraçlar ASCII'ye çevrilir:
+# "٣٫٥" → "3.5", "１２" → "12", "％" → "%". Arapça virgül "،" noktalama işaretidir, dokunulmaz.
+RAKAM_TABLOSU = str.maketrans({
+    **{c: str(i) for i, c in enumerate("٠١٢٣٤٥٦٧٨٩")}, **{c: str(i) for i, c in enumerate("۰۱۲۳۴۵۶۷۸۹")},
+    **{c: str(i) for i, c in enumerate("０１２３４５６７８９")},
+    # Çince "，" ondalık değil liste ayracıdır: "3，5" 3,5 okunmasın diye boşlukla ayrılır
+    "٫": ".", "٬": ",", "．": ".", "，": ", ", "－": "-", "％": "%", "／": "/", "：": ":", "＝": "=", "＄": "$",
+})
+
+
+def rakamlari_duzelt(metin: str) -> str:
+    return (metin or "").translate(RAKAM_TABLOSU)
+
+
 def dusunceyi_sil(metin: str) -> str:
-    """<think>...</think> bloklarını siler; kapanmamış blokta etiketten sonrasını atar."""
-    metin = DUSUNCE_DESENI.sub("", metin or "")
+    """<think>...</think> bloklarını siler; kapanmamış blokta etiketten sonrasını atar. Rakamları ASCII'ye çevirir."""
+    metin = DUSUNCE_DESENI.sub("", rakamlari_duzelt(metin))
     if "</think>" in metin:  # açılış etiketi şablonda kalmış olabilir
         metin = metin.split("</think>")[-1]
     if "<think>" in metin:  # düşünme yarıda kesilmiş
@@ -28,7 +43,7 @@ def dusunceyi_sil(metin: str) -> str:
 
 
 def _temizle(s: str) -> str:
-    s = s.replace("−", "-").replace("\u00a0", " ")
+    s = rakamlari_duzelt(s).replace("−", "-").replace("\u00a0", " ")
     s = re.sub(r"(?i)\\text\{[^}]*\}|\\[,;! ]|\\%|tl\b", " ", s)
     return re.sub(r"[%$₺]", "", s)
 
@@ -90,7 +105,7 @@ def boxed_icerikleri(metin: str) -> list[str]:
     return icerikler
 
 
-TANIMSIZ_DESENI = re.compile(r"tan[ıi]ms[ıi]z|undefined|çözüm(süz| yok)", re.IGNORECASE)
+TANIMSIZ_DESENI = re.compile(r"tan[ıi]ms[ıi]z|undefined|çözüm(süz| yok)|غير معر|未定义", re.IGNORECASE)
 
 
 def tanimsiz_mi(metin: str) -> bool:

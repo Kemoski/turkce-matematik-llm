@@ -16,7 +16,7 @@ Uç noktalar:
   GET  /api/sonuclar?klasor=         özet, zorluk özeti, güven grupları, tanımsız tespiti, soru matrisi
   GET  /api/grafik?klasor=&ad=       analiz grafiği (PNG)
   GET  /api/excel?klasor=            karşılaştırma Excel dosyası
-  GET  /api/dil-karsilastirma        Türkçe (results/ana) ↔ İngilizce (results/ana_en) karşılaştırması
+  GET  /api/dil-karsilastirma        Türkçe (results/ana) ↔ başka dil (results/ana_<dil>) karşılaştırması
 """
 import io
 import math
@@ -41,7 +41,8 @@ from cozucu.solvers import YONTEMLER
 from cozucu.veri import jsonl_oku
 
 WEB_KLASORU = ayarlar.PROJE_KOK / "web"
-VERI_SETLERI = {"ana": ayarlar.ANA_SET, "ana_en": ayarlar.ANA_SET_EN, "pilot": ayarlar.PILOT_SET,
+VERI_SETLERI = {"ana": ayarlar.ANA_SET, **{f"ana_{d}": ayarlar.ana_set_yolu(d) for d in ayarlar.DILLER if d != "tr"},
+                "pilot": ayarlar.PILOT_SET,
                 "v2": ayarlar.PROJE_KOK / "data" / "test_v2.jsonl",
                 "tuzak": ayarlar.PROJE_KOK / "data" / "tuzak_sorular.jsonl"}
 YONTEM_ACIKLAMALARI = {
@@ -62,7 +63,7 @@ class CozIstegi(BaseModel):
     sicaklik: float | None = None
     ornek_id: str | None = None
     veri: str | None = None
-    dil: str | None = None  # "tr" | "en": prompt şablonlarının dili (dil deneyi)
+    dil: str | None = None  # "tr" | "en" | "ar" | "zh": prompt şablonlarının dili (dil deneyi)
 
 
 class AciklaIstegi(BaseModel):
@@ -127,7 +128,7 @@ def coz(istek: CozIstegi):
         raise HTTPException(400, f"Bilinmeyen yöntem: {istek.yontem}")
     if not istek.soru.strip():
         raise HTTPException(400, "Soru boş")
-    if istek.dil not in (None, "tr", "en"):
+    if istek.dil is not None and istek.dil not in ayarlar.DILLER:
         raise HTTPException(400, f"Bilinmeyen dil: {istek.dil}")
     ornek = _ornek_bul(istek.veri, istek.ornek_id)
     eski_sicaklik, eski_dil = ayarlar.SICAKLIK, ayarlar.PROMPT_DILI
@@ -240,18 +241,22 @@ def grafik(ad: str = Query(...), klasor: str | None = None):
 
 
 @uygulama.get("/api/dil-karsilastirma")
-def dil_karsilastirma(tr: str = "ana", en: str = "ana_en"):
-    """Aynı soruların Türkçe ve İngilizce çözümleri: model × yöntem, konu ve zorluk (düşünce zinciri)."""
+def dil_karsilastirma(dil: str = "en", tr: str = "ana"):
+    """Aynı soruların Türkçe ve hedef dildeki çözümleri: model × yöntem, konu ve zorluk (düşünce zinciri)."""
     from eval.analiz import yukle
     from eval.dil_karsilastir import KONU, ZORLUK, eslestir, karsilastir
+    if dil not in ayarlar.DILLER or dil == "tr":
+        raise HTTPException(400, f"Bilinmeyen dil: {dil}")
+    hedef = _sonuc_klasoru(f"ana_{dil}")  # deney yapılmadıysa Türkçe sonuçları yüklemeden hemen 404
     try:
-        df = eslestir(yukle(_sonuc_klasoru(tr)), yukle(_sonuc_klasoru(en)))
+        df = eslestir(yukle(_sonuc_klasoru(tr)), yukle(hedef))
     except FileNotFoundError:
-        raise HTTPException(404, "Türkçe ya da İngilizce sonuç kaydı yok")
+        raise HTTPException(404, f"Türkçe ya da {ayarlar.DIL_ADLARI[dil]} sonuç kaydı yok")
     if df.empty:
         raise HTTPException(404, "İki dilde de çözülmüş ortak soru yok")
     cot = df[df["yontem"] == "cot"]
-    return {"soru": int(df["id"].nunique()), "modeller": sorted(df["model"].unique()),
+    return {"dil": dil, "dil_adi": ayarlar.DIL_ADLARI[dil], "soru": int(df["id"].nunique()),
+            "modeller": sorted(df["model"].unique()),
             "ozet": _tablo(karsilastir(df, ["model", "yontem"])),
             "konu": _tablo(karsilastir(cot.assign(tur=cot["tur"].map(KONU)), ["model", "tur"])),
             "zorluk": _tablo(karsilastir(cot.assign(zorluk=cot["zorluk"].map(ZORLUK)), ["model", "zorluk"]))}

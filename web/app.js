@@ -3,7 +3,7 @@
 
 const $ = (s, k = document) => k.querySelector(s);
 const $$ = (s, k = document) => [...k.querySelectorAll(s)];
-const durum = { yontem: "pal_dogrulama", dil: "tr", yontemler: [], modeller: [], testOrnegi: null, dilVerisi: null };
+const durum = { yontem: "pal_dogrulama", dil: "tr", yontemler: [], modeller: [], testOrnegi: null, dilVerisi: null, dilHedef: "en" };
 const GUVEN = { yuksek: ["iyi", "Yüksek güven"], orta: ["orta", "Orta güven"], dusuk: ["kotu", "Düşük güven"] };
 const GRAFIK_ADLARI = {
   konu_zorluk: "Konu × zorluk", zorluk_egrisi: "Zorluğa göre doğruluk", dogruluk_cubuk: "Yöntem × model doğruluk",
@@ -191,7 +191,7 @@ function sonucKarti(s, kompakt = false) {
     h += `<div class="bolum"><h3>Oylar</h3><div class="rozetler">${Object.entries(s.oy_dagilimi).map(([c, o]) => `<span class="rozet notr">${kacis(c)} · ${o} oy</span>`).join("")}</div></div>`;
   }
   if (s.adimlar && s.adimlar.length) {
-    h += `<div class="bolum"><h3>Çözüm adımları</h3><ol class="adimlar">${s.adimlar.map((a, i) => `<li style="--i:${i}">${md(a)}</li>`).join("")}</ol></div>`;
+    h += `<div class="bolum"><h3>Çözüm adımları</h3><ol class="adimlar">${s.adimlar.map((a, i) => `<li dir="auto" style="--i:${i}">${md(a)}</li>`).join("")}</ol></div>`;
   }
   if (s.ara_degerler && s.ara_degerler.length) {
     h += `<div class="bolum"><h3>Kodun hesapladığı ara değerler</h3>
@@ -208,7 +208,7 @@ function sonucKarti(s, kompakt = false) {
     h += `<div class="bolum"><button class="ikincil acikla-dugme">Sade dille açıkla</button>
       <span class="soluk" style="font-size:12.5px;margin-left:10px">Modele ek bir istek gönderir.</span><div class="aciklama-sonuc"></div></div>`;
   }
-  if (s.ham_cikti && !s.on_kontrol) h += `<div class="bolum"><details><summary>Modelin ham çıktısı</summary><pre>${kacis(s.ham_cikti)}</pre></details></div>`;
+  if (s.ham_cikti && !s.on_kontrol) h += `<div class="bolum"><details><summary>Modelin ham çıktısı</summary><pre dir="auto">${kacis(s.ham_cikti)}</pre></details></div>`;
   return h + `</div>`;
 }
 
@@ -268,7 +268,8 @@ function dilSec(dil) {
 
 async function veriBilgisiYukle() {
   const veri = $("#test-veri").value;
-  if (veri === "ana_en") dilSec("en"); else if (veri === "ana") dilSec("tr");
+  const m = /^ana(?:_(en|ar|zh))?$/.exec(veri);
+  if (m) dilSec(m[1] || "tr");
   try {
     const b = await api(`/api/veri-bilgisi?veri=${veri}`);
     $("#test-zorluk").innerHTML = `<option value="">Her zorluk</option>` + b.zorluklar.map((z) => `<option value="${z.deger}">${kacis(z.ad)}</option>`).join("");
@@ -423,20 +424,22 @@ async function klasorleriYukle() {
   sonuclariYukle();
 }
 
-// ---------- Türkçe ↔ İngilizce ----------
+// ---------- Türkçe ↔ başka dil ----------
+const DIL_KISA = { en: "EN", ar: "AR", zh: "ZH" };
 function farkHtml(f) {
   const n = Number(f);
   return `<span class="fark ${n > 0 ? "arti" : n < 0 ? "eksi" : ""}">${n > 0 ? "+" : ""}${sayi(n)}</span>`;
 }
 function dilCubuklari(yontem) {
   const v = durum.dilVerisi;
-  const satirlar = v.ozet.filter((r) => r.yontem === yontem).sort((a, b) => b.ingilizce - a.ingilizce);
+  const k = DIL_KISA[v.dil] || v.dil;
+  const satirlar = v.ozet.filter((r) => r.yontem === yontem).sort((a, b) => b.hedef - a.hedef);
   return `<div class="cubuklar">${satirlar.map((r, i) => `<div class="cubuk-satir giris" style="--i:${i}">
       <div class="cubuk-ad">${kacis(r.model)}</div>
       <div class="cubuk-ikili">
         <div class="cubuk-cizgi"><div class="cubuk tr"><i data-w="${r.turkce}"></i></div><span>TR ${sayi(r.turkce)}%</span></div>
-        <div class="cubuk-cizgi"><div class="cubuk en"><i data-w="${r.ingilizce}"></i></div><span>EN ${sayi(r.ingilizce)}%</span></div>
-      </div>${farkHtml(r.fark_en_eksi_tr)}</div>`).join("")}</div>`;
+        <div class="cubuk-cizgi"><div class="cubuk en"><i data-w="${r.hedef}"></i></div><span>${k} ${sayi(r.hedef)}%</span></div>
+      </div>${farkHtml(r.fark)}</div>`).join("")}</div>`;
 }
 function cubuklariBuyut(kap) {
   requestAnimationFrame(() => requestAnimationFrame(() => $$(".cubuk i", kap).forEach((i) => { i.style.width = `${i.dataset.w}%`; })));
@@ -446,41 +449,44 @@ function pivot(satirlar, sutunAd, sira) {
   return `<div class="tablo-kutu"><table><thead><tr><th>Model</th>${sira.map((s) => `<th class="sayi">${kacis(s)}</th>`).join("")}</tr></thead><tbody>${
     modeller.map((m) => `<tr><td>${kacis(m)}</td>${sira.map((s) => {
       const r = satirlar.find((x) => x.model === m && x[sutunAd] === s);
-      return r ? `<td class="sayi" title="TR ${r.turkce}% → EN ${r.ingilizce}% · p=${r.p}">${farkHtml(r.fark_en_eksi_tr)}</td>` : "<td>—</td>";
+      return r ? `<td class="sayi" title="TR ${r.turkce}% → ${r.hedef}% · p=${r.p}">${farkHtml(r.fark)}</td>` : "<td>—</td>";
     }).join("")}</tr>`).join("")}</tbody></table></div>`;
 }
 async function dilYukle() {
   const kap = $("#d-icerik");
-  const dur = yukleniyor(kap, "Türkçe ve İngilizce sonuçlar eşleştiriliyor");
+  const hedef = durum.dilHedef, adi = { en: "İngilizce", ar: "Arapça", zh: "Çince" }[hedef];
+  $("#d-dil-adi").textContent = adi;
+  const dur = yukleniyor(kap, `Türkçe ve ${adi} sonuçlar eşleştiriliyor`);
   try {
-    const v = await api("/api/dil-karsilastirma");
+    const v = await api(`/api/dil-karsilastirma?dil=${hedef}`);
+    const k = DIL_KISA[hedef];
     dur();
     durum.dilVerisi = v;
     const cot = v.ozet.filter((r) => r.yontem === "cot");
     const ort = (a) => a.reduce((t, x) => t + x, 0) / Math.max(1, a.length);
-    const anlamli = cot.filter((r) => r["anlamli_0.05"] && r.fark_en_eksi_tr > 0).length;
+    const anlamli = cot.filter((r) => r["anlamli_0.05"] && r.fark > 0).length;
     const yontemler = [...new Set(v.ozet.map((r) => r.yontem))];
     kap.innerHTML = `<div class="istatistikler">
         <div class="kart istatistik giris" style="--i:0"><b data-say="${v.soru}">${v.soru}</b><span>eşleşen soru</span></div>
         <div class="kart istatistik giris" style="--i:1"><b data-say="${v.modeller.length}">${v.modeller.length}</b><span>iki dilde de çalışan model</span></div>
-        <div class="kart istatistik giris" style="--i:2"><b>${ort(cot.map((r) => r.fark_en_eksi_tr)) > 0 ? "+" : ""}${sayi(ort(cot.map((r) => r.fark_en_eksi_tr)).toFixed(1))}</b><span>ortalama fark (EN − TR, puan)</span></div>
-        <div class="kart istatistik giris" style="--i:3"><b>${anlamli}/${cot.length}</b><span>modelde İngilizce anlamlı biçimde iyi</span></div></div>
+        <div class="kart istatistik giris" style="--i:2"><b>${ort(cot.map((r) => r.fark)) > 0 ? "+" : ""}${sayi(ort(cot.map((r) => r.fark)).toFixed(1))}</b><span>ortalama fark (${k} − TR, puan)</span></div>
+        <div class="kart istatistik giris" style="--i:3"><b>${anlamli}/${cot.length}</b><span>modelde ${adi} anlamlı biçimde iyi</span></div></div>
       <div class="kart panel giris" style="--i:4"><div class="baslik-blok satir" style="margin-bottom:10px"><h3 style="margin:0">Model başına doğruluk</h3>
         <select id="d-yontem" class="yontem-sec">${yontemler.map((y) => `<option value="${y}"${y === "cot" ? " selected" : ""}>${kacis(YONTEM_ADLARI[y] || y)}</option>`).join("")}</select></div>
-        <div class="gosterge-satir"><span><i style="background:var(--cizgi-guclu)"></i>Türkçe</span><span><i style="background:var(--yazi)"></i>İngilizce</span><span>Sağdaki sayı: İngilizce − Türkçe (puan)</span></div>
+        <div class="gosterge-satir"><span><i style="background:var(--cizgi-guclu)"></i>Türkçe</span><span><i style="background:var(--yazi)"></i>${adi}</span><span>Sağdaki sayı: ${adi} − Türkçe (puan)</span></div>
         <div id="d-cubuk">${dilCubuklari("cot")}</div></div>
       <div class="iki-sutun">
-        <div class="kart panel giris" style="--i:5"><h3>Konuya göre fark</h3><p class="panel-aciklama">Düşünce zinciri, puan (EN − TR).</p>${pivot(v.konu, "tur", ["Sözel", "Denklem", "Fonksiyon", "Sayılar"])}</div>
-        <div class="kart panel giris" style="--i:6"><h3>Zorluğa göre fark</h3><p class="panel-aciklama">Düşünce zinciri, puan (EN − TR).</p>${pivot(v.zorluk, "zorluk", ["Kolay", "Orta", "Zor"])}</div>
+        <div class="kart panel giris" style="--i:5"><h3>Konuya göre fark</h3><p class="panel-aciklama">Düşünce zinciri, puan (${k} − TR).</p>${pivot(v.konu, "tur", ["Sözel", "Denklem", "Fonksiyon", "Sayılar"])}</div>
+        <div class="kart panel giris" style="--i:6"><h3>Zorluğa göre fark</h3><p class="panel-aciklama">Düşünce zinciri, puan (${k} − TR).</p>${pivot(v.zorluk, "zorluk", ["Kolay", "Orta", "Zor"])}</div>
       </div>
-      <div class="kart panel giris" style="--i:7"><h3>Tüm model ve yöntemler</h3>${tabloHtml(v.ozet, ["model", "yontem", "n", "turkce", "ingilizce", "fark_en_eksi_tr", "p"],
-        { model: "Model", yontem: "Yöntem", n: "Soru", turkce: "Türkçe %", ingilizce: "İngilizce %", fark_en_eksi_tr: "Fark", p: "McNemar p" })}</div>`;
+      <div class="kart panel giris" style="--i:7"><h3>Tüm model ve yöntemler</h3>${tabloHtml(v.ozet, ["model", "yontem", "n", "turkce", "hedef", "fark", "p"],
+        { model: "Model", yontem: "Yöntem", n: "Soru", turkce: "Türkçe %", hedef: `${adi} %`, fark: "Fark", p: "McNemar p" })}</div>`;
     $$("[data-say]", kap).forEach((b) => sayarakGoster(b, b.dataset.say));
     cubuklariBuyut(kap);
     $("#d-yontem").addEventListener("change", (e) => { $("#d-cubuk").innerHTML = dilCubuklari(e.target.value); cubuklariBuyut($("#d-cubuk")); });
   } catch (e) {
     dur();
-    kap.innerHTML = `<div class="kart giris"><p class="soluk">${kacis(e.message)}. İngilizce deney (results/ana_en) tamamlanınca burada görünür.</p></div>`;
+    kap.innerHTML = `<div class="kart giris"><p class="soluk">${kacis(e.message)}. ${adi} deney (results/ana_${hedef}) tamamlanınca burada görünür.</p></div>`;
   }
 }
 
@@ -500,6 +506,12 @@ document.addEventListener("click", (e) => {
   if (git) { e.preventDefault(); sekmeAc(git.dataset.git); }
   const d = e.target.closest("#dil-secim button");
   if (d) dilSec(d.dataset.dil);
+  const h = e.target.closest("#d-dil-secim button");
+  if (h && h.dataset.hedef !== durum.dilHedef) {
+    durum.dilHedef = h.dataset.hedef;
+    $$("#d-dil-secim button").forEach((b) => { const s = b === h; b.classList.toggle("secili", s); b.setAttribute("aria-checked", s); });
+    dilYukle();
+  }
 });
 $("#tema-dugme").addEventListener("click", temaDegistir);
 $("#sicaklik").addEventListener("input", (e) => { $("#sicaklik-deger").textContent = Number(e.target.value).toFixed(1); });

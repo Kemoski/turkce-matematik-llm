@@ -1,0 +1,142 @@
+{
+ "gsm8k_1090": {
+  "neden": "bozuk kelime (inchين), karışık birimler",
+  "soru": "لدى كارولين 4 أطفال. طول الطفل الأول 6 أقدام. الطفل الثاني أطول من الطفل الأول بمقدار 2 بوصة. الطفل الثالث أقصر من الطفل الثاني بمقدار 5 بوصات. والطفل الرابع أطول من الطفل الثالث بمقدار 3 بوصات. ما طول الطفل الرابع بالبوصة؟"
+ },
+ "MATH-number_theory-train_756": {
+  "neden": "'تسعة' bozuk yazılmış",
+  "degistir": [
+   [
+    "على تس أكياس",
+    "على تسعة أكياس"
+   ]
+  ]
+ },
+ "MATH-algebra-test_1100": {
+  "neden": "formüle fazladan köşeli parantez eklenmiş",
+  "soru": "حل المعادلة \\[\\frac{x-9}{x+1}=2\\] لإيجاد $x$."
+ },
+ "MATH-algebra-test_358": {
+  "neden": "formüle fazladan köşeli parantez eklenmiş",
+  "soru": "حل المعادلة \\[\\frac{9-4x}{x+6}=7\\] لإيجاد $x$."
+ },
+ "gsm8k_867": {
+  "neden": "cümlenin yarısı İngilizce kalmış",
+  "soru": "اشترت ديزي كيس بطاطس يزن 5 أرطال. كما اشترت كيس بطاطا حلوة يزن 2 أضعاف وزن البطاطس، وكيس جزر يزن أقل من البطاطا الحلوة بـ 3 أرطال. كم رطلًا من الجزر اشترت ديزي؟"
+ },
+ "gsm8k_584": {
+  "neden": "cümlenin yarısı İngilizce kalmış",
+  "soru": "تأتي 90 عدسة لاصقة للاستخدام مرة واحدة في 1 علبة، وتكفي بيت لمدة 45 يومًا. سعر كل علبة $100.00 وعليها حاليًا خصم 10%. إذا اشترى 2 علبة من العدسات اللاصقة، فكم سيكلف كل زوج من العدسات؟"
+ },
+ "gsm8k_897": {
+  "neden": "cümlenin yarısı İngilizce kalmış",
+  "soru": "كان لدى جوزيف 3 أضعاف عدد دفاتر مارثا. قررت مارثا أنها بحاجة إلى المزيد من الدفاتر، فاشترت 5 دفاتر أخرى ليصبح لديها 7 دفاتر في المجموع. كم دفترًا لديها الآن أكثر من جوزيف؟"
+ },
+ "gsm8k_719": {
+  "neden": "birimler İngilizce kalmış",
+  "soru": "اشترت غولدي 20 كيسًا من الأرز، وأعطت 3 أكياس لابن عمها و4 أكياس لأخيها. إذا كان في كل كيس 25 كيلوغرامًا من الأرز، فكم كيلوغرامًا أعطت لابن عمها وأخيها؟"
+ },
+ "gsm8k_217": {
+  "neden": "çiçek adları İngilizce kalmış",
+  "soru": "يوجد 4 ورود في المزهرية. ويوجد من زهور الداليا 7 أكثر من الورود في المزهرية. كم عدد الزهور في المزهرية إجمالًا؟"
+ },
+ "gsm8k_609": {
+  "neden": "'dozen' çevrilmemiş",
+  "degistir": [
+   [
+    "1 dozen كرواسان",
+    "1 دزينة من الكرواسان"
+   ],
+   [
+    "4 dozen يوميًا",
+    "4 دزينات يوميًا"
+   ]
+  ]
+ },
+ "gsm8k_916": {
+  "neden": "'dozen' çevrilmemiş",
+  "degistir": [
+   [
+    "1 dozen بالونات",
+    "1 دزينة من البالونات"
+   ]
+  ]
+ },
+ "gsm8k_753": {
+  "neden": "cümlenin yarısı İngilizce kalmış",
+  "soru": "يمتلك جيف شركة تقديم طعام. خلال مناسبة حديثة، أرسل 8 دزينات من الأكواب و4 دزينات من الأطباق للحفلة. عندما أُعيدت، كانت 10 أكواب و6 أطباق مكسورة. كم عدد الأكواب والأطباق التي يمتلكها جيف الآن؟"
+ },
+ "gsm8k_1070": {
+  "neden": "'dozen' ve birimler çevrilmemiş",
+  "soru": "يستخدم دينيس 1 رطل من الزبدة لكل دزينة من الكرواسان يصنعها. يحتاج إلى صنع 6 دزينات من الكرواسان. يقدم متجر البقالة حاليًا عرضًا: اشترِ رطلًا من الزبدة واحصل على رطل آخر بنصف السعر. إذا كان سعر الزبدة $4.00 للرطل، فكم سيكلفه شراء 6 أرطال من الزبدة؟"
+ },
+ "MATH-algebra-train_1643": {
+  "neden": "fonksiyon koşulları İngilizce kalmış",
+  "degistir": [
+   [
+    "\\text{ if }x\\text{ is a multiple of 3 and 7}",
+    "\\text{ إذا كان }x\\text{ مضاعفًا لـ 3 و 7}"
+   ],
+   [
+    "\\text{ if }x\\text{ is only a multiple of 7}",
+    "\\text{ إذا كان }x\\text{ مضاعفًا لـ 7 فقط}"
+   ],
+   [
+    "\\text{ if }x\\text{ is only a multiple of 3}",
+    "\\text{ إذا كان }x\\text{ مضاعفًا لـ 3 فقط}"
+   ],
+   [
+    "\\text{ if }x\\text{ is not a multiple of 3 or 7}",
+    "\\text{ إذا لم يكن }x\\text{ مضاعفًا لـ 3 ولا لـ 7}"
+   ]
+  ]
+ },
+ "gsm8k_1127": {
+  "neden": "elle okundu: sayı yazıyla ya da biçimi değişmiş, anlam doğru"
+ },
+ "gsm8k_708": {
+  "neden": "elle okundu: sayı yazıyla ya da biçimi değişmiş, anlam doğru"
+ },
+ "gsm8k_312": {
+  "neden": "elle okundu: sayı yazıyla ya da biçimi değişmiş, anlam doğru"
+ },
+ "gsm8k_92": {
+  "neden": "elle okundu: sayı yazıyla ya da biçimi değişmiş, anlam doğru"
+ },
+ "gsm8k_703": {
+  "neden": "elle okundu: sayı yazıyla ya da biçimi değişmiş, anlam doğru"
+ },
+ "gsm8k_803": {
+  "neden": "elle okundu: sayı yazıyla ya da biçimi değişmiş, anlam doğru"
+ },
+ "gsm8k_561": {
+  "neden": "elle okundu: sayı yazıyla ya da biçimi değişmiş, anlam doğru"
+ },
+ "gsm8k_70": {
+  "neden": "elle okundu: sayı yazıyla ya da biçimi değişmiş, anlam doğru"
+ },
+ "gsm8k_855": {
+  "neden": "elle okundu: sayı yazıyla ya da biçimi değişmiş, anlam doğru"
+ },
+ "gsm8k_122": {
+  "neden": "elle okundu: sayı yazıyla ya da biçimi değişmiş, anlam doğru"
+ },
+ "gsm8k_422": {
+  "neden": "elle okundu: sayı yazıyla ya da biçimi değişmiş, anlam doğru"
+ },
+ "gsm8k_206": {
+  "neden": "elle okundu: sayı yazıyla ya da biçimi değişmiş, anlam doğru"
+ },
+ "gsm8k_249": {
+  "neden": "elle okundu: sayı yazıyla ya da biçimi değişmiş, anlam doğru"
+ },
+ "gsm8k_585": {
+  "neden": "elle okundu: sayı yazıyla ya da biçimi değişmiş, anlam doğru"
+ },
+ "gsm8k_876": {
+  "neden": "elle okundu: sayı yazıyla ya da biçimi değişmiş, anlam doğru"
+ },
+ "MATH-number_theory-test_404": {
+  "neden": "elle okundu: sayı yazıyla ya da biçimi değişmiş, anlam doğru"
+ }
+}

@@ -27,7 +27,7 @@
       <button class="sekme etkin" data-sekme="coz" role="tab" aria-selected="true">Çöz</button>
       <button class="sekme" data-sekme="karsilastir" role="tab" aria-selected="false">Karşılaştır</button>
       <button class="sekme" data-sekme="sonuclar" role="tab" aria-selected="false">Sonuçlar</button>
-      <button class="sekme" data-sekme="dil" role="tab" aria-selected="false">Türkçe ↔ İngilizce</button>
+      <button class="sekme" data-sekme="dil" role="tab" aria-selected="false">Diller</button>
     </nav>
     <div class="ust-sag">
       <div class="durum" id="ollama-durum" title="Yerel model sunucusu"><span class="nokta"></span><span>Bağlanıyor…</span></div>
@@ -48,7 +48,7 @@
 
       <div class="yazici kart giris" style="--i:1">
         <label for="soru" class="gizli-etiket">Soru</label>
-        <textarea id="soru" rows="3" placeholder="Örn. fx fonksiyonu x^2 + 3X + 5'tir, f(4) kaçtır?"></textarea>
+        <textarea id="soru" dir="auto" rows="3" placeholder="Örn. fx fonksiyonu x^2 + 3X + 5'tir, f(4) kaçtır?"></textarea>
         <div class="yazici-alt">
           <div class="ornekler" aria-label="Örnek sorular">
             <button class="cip" data-ornek="fx fonksiyonu x^2 + 3X + 5'tir, f(4) kaçtır?">f(4) = ?</button>
@@ -73,6 +73,8 @@
           <div class="segment" id="dil-secim" role="radiogroup" aria-label="Talimat dili">
             <button class="secili" data-dil="tr" role="radio" aria-checked="true">TR</button>
             <button data-dil="en" role="radio" aria-checked="false">EN</button>
+            <button data-dil="ar" role="radio" aria-checked="false" title="Arapça">AR</button>
+            <button data-dil="zh" role="radio" aria-checked="false" title="Çince">ZH</button>
           </div>
         </div>
         <label class="ayar">
@@ -89,6 +91,8 @@
           <select id="test-veri">
             <option value="ana">Ana set · Türkçe</option>
             <option value="ana_en">Ana set · İngilizce</option>
+            <option value="ana_ar">Ana set · Arapça</option>
+            <option value="ana_zh">Ana set · Çince</option>
             <option value="v2">v2 (300 soru)</option>
             <option value="pilot">Pilot (100)</option>
             <option value="tuzak">Tuzak (40)</option>
@@ -111,7 +115,7 @@
       </div>
       <div class="kart giris" style="--i:1">
         <label for="k-soru" class="gizli-etiket">Soru</label>
-        <textarea id="k-soru" rows="2">fx fonksiyonu x^2 + 3X + 5'tir, f(4) kaçtır?</textarea>
+        <textarea id="k-soru" dir="auto" rows="2">fx fonksiyonu x^2 + 3X + 5'tir, f(4) kaçtır?</textarea>
         <div class="iki-sutun secim-sutun">
           <div><span class="harf">A</span><select id="k-model-a"></select><select id="k-yontem-a"></select></div>
           <div><span class="harf">B</span><select id="k-model-b"></select><select id="k-yontem-b"></select></div>
@@ -140,8 +144,13 @@
     <!-- DİL -->
     <section id="dil" class="sekme-icerik" role="tabpanel">
       <div class="baslik-blok giris">
-        <h2>Türkçe ↔ İngilizce</h2>
-        <p class="soluk">Aynı soruların Türkçe ve İngilizce çözümleri, soru soru eşleştirilerek karşılaştırılır.</p>
+        <div class="baslik-blok satir"><h2 style="margin:0">Türkçe ↔ <span id="d-dil-adi">İngilizce</span></h2>
+          <div class="segment" id="d-dil-secim" role="radiogroup" aria-label="Karşılaştırılan dil">
+            <button class="secili" data-hedef="en" role="radio" aria-checked="true">İngilizce</button>
+            <button data-hedef="ar" role="radio" aria-checked="false">Arapça</button>
+            <button data-hedef="zh" role="radio" aria-checked="false">Çince</button>
+          </div></div>
+        <p class="soluk">Aynı sorular Türkçe ve seçilen dilde çözülür, sonuçlar soru soru eşleştirilerek karşılaştırılır. Arapça ve Çince metinler İngilizceden yerel modelle çevrilmiştir.</p>
       </div>
       <div id="d-icerik"></div>
     </section>

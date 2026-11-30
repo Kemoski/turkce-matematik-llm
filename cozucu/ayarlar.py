@@ -8,8 +8,15 @@ GSM8K_TR_V02 = VERI_KOK / "gsm8k_tr_v02" / "data" / "test-00000-of-00001.parquet
 PILOT_SET = PROJE_KOK / "data" / "pilot_test.jsonl"
 # Ana set: 4 konu × 3 zorluk, elle etiketlenmiş Excel'lerden kurulur (data/ana_set_olustur.py)
 ANA_SET = PROJE_KOK / "data" / "ana_set.jsonl"
-# Dil deneyi: aynı 1162 sorunun İngilizce metni (python -m data.ana_set_olustur --dil en)
+# Dil deneyi: aynı 1162 sorunun İngilizce metni (python -m data.ana_set_olustur --dil en);
+# Arapça ve Çince metinler İngilizceden çevrilir (python -m data.cevir --dil ar|zh)
 ANA_SET_EN = PROJE_KOK / "data" / "ana_set_en.jsonl"
+DILLER = ("tr", "en", "ar", "zh")
+DIL_ADLARI = {"tr": "Türkçe", "en": "İngilizce", "ar": "Arapça", "zh": "Çince"}
+
+
+def ana_set_yolu(dil: str = "tr") -> Path:
+    return ANA_SET if dil == "tr" else PROJE_KOK / "data" / f"ana_set_{dil}.jsonl"
 ETIKET_KLASORU = PROJE_KOK / "etiketleme"  # etiketleme_*.xlsx; soru metinleri içerdiği için depoya girmez
 SONUC_KLASORU = PROJE_KOK / "results"
 
@@ -24,7 +31,7 @@ MAKS_TOKEN = 4096
 VARSAYILAN_MODEL = "qwen3.5:4b"
 PILOT_MODELLERI = ["qwen3.5:4b", "qwen3.5:9b", "gemma4:e4b"]
 DUSUNME = False  # Qwen3.5 "thinking" modu; açılırsa süre ciddi artar
-PROMPT_DILI = "tr"  # "en": İngilizce prompt şablonları (dil deneyi; eval.partlar --dil en)
+PROMPT_DILI = "tr"  # "en" / "ar" / "zh": o dildeki prompt şablonları (dil deneyi; eval.partlar --dil)
 
 # --- Yöntemler ---
 SICAKLIK = 0.0

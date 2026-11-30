@@ -267,6 +267,30 @@ python -m eval.dil_karsilastir                   # results/ana ↔ results/ana_e
 kullanır ve her model × yöntem için McNemar testi uygular. İki bilgisayar aynı `ana_set_en.jsonl`
 dosyasını kullanmalıdır (parmak izi listede görünür).
 
+### Arapça ve Çince
+
+Arapça (`ar`) ve Çince (`zh`) setler İngilizce setten **yerel modelle çevrilir** (varsayılan `gemma4:e4b`,
+sıcaklık 0). Prompt şablonları da o dildedir (`cozucu/solvers/promptlar.py`); cevap ayıklayıcı Arapça
+(٣٫٥) ve tam genişlikli (１２) rakamları okur.
+
+```powershell
+python -m data.cevir --dil ar                    # data/ana_set_ar.jsonl  (~30–75 dk, kaldığı yerden devam eder)
+python -m data.cevir --dil zh                    # data/ana_set_zh.jsonl
+python -m eval.partlar hepsi --dil ar --model gemma4:e4b,qwen3.5:9b   # → results/ana_ar
+python -m eval.partlar hepsi --dil zh --model gemma4:e4b,qwen3.5:9b   # → results/ana_zh
+python -m eval.dil_karsilastir --dil hepsi       # her dil için TR karşılaştırması + results/dil_tum (4 dil yan yana)
+```
+
+Her çeviri otomatik denetlenir: kaynaktaki her sayı çeviride bulunmalı, LaTeX komutları düşmemeli, metin
+hedef dilde olmalı. Geçmeyen çeviri bir kez yeniden denenir; yine geçmezse `ceviri_kontrol: false` olur
+ve `data/ana_set_<dil>_kontrol.csv` dosyasına yazılır. Elle denetimde bulunan hatalar
+`data/ana_set_<dil>_duzeltme.json` dosyasında tutulur ve son dosya her yazıldığında uygulanır (modelin ilk
+çevirisi kayıtta `ceviri_ilk` alanında kalır). Çeviri bitmişse `python -m data.cevir --dil ar` model
+çağırmadan yalnızca son dosyayı yeniden yazar. **Sınırlılıklar:** (1) Otomatik denetim
+yazıyla yazılmış sayıların ("six" → "iki") ya da isimlerin yanlış çevrilmesini yakalayamaz; çeviriler
+insan tarafından denetlenmemiştir. (2) Çeviri modeli test edilen modellerden biridir; o modelin kendi
+çevirisini çözmesi hafif avantaj sağlayabilir. Raporda belirtilmelidir.
+
 ## 6. Arayüz
 
 **Web arayüzü (önerilen, HTML/CSS/JS):**

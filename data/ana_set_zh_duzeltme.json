@@ -1,0 +1,122 @@
+{
+ "gsm8k_275": {
+  "neden": "4/5 yerine 5/4 yazılmış (anlam değişiyor)",
+  "degistir": [
+   [
+    "四分之五",
+    "五分之四"
+   ]
+  ]
+ },
+ "MATH-number_theory-train_889": {
+  "neden": "ilk paragraf (kural ve örnek) düşmüş",
+  "soru": "如果一个数的末 $3$ 位数字组成的数能被 $8$ 整除，那么这个数就能被 $8$ 整除。例如，$47\\,389\\,248$ 能被 $8$ 整除，因为 $248$ 能被 $8$ 整除。但是，$47\\,389\\,284$ 不能被 $8$ 整除，因为 $284$ 不能被 $8$ 整除。\n\n如果 $992\\,466\\,1A6$ 能被 $8$ 整除，其中 $A$ 代表一个数字，那么 $A$ 所有可能值的和是多少？"
+ },
+ "MATH-number_theory-test_137": {
+  "neden": "'her zaman bölen' anlamı kaybolmuş",
+  "soru": "任意四个连续正奇数之和一定能被哪个最大的整数整除？"
+ },
+ "MATH-number_theory-test_164": {
+  "neden": "'rakamların çarpımı' yerine 'çarpım' denmiş",
+  "soru": "各位数字之积为 6 的最大三位整数是多少？"
+ },
+ "MATH-algebra-test_273": {
+  "neden": "formüle fazladan köşeli parantez eklenmiş",
+  "soru": "设 \\[ f(x) =\n\\begin{cases}\n-\\sqrt[3]x & \\text{if } x \\geq 0,\\\\\nx^2& \\text{if } x <0.\n\\end{cases}\n\\]计算 $f(f(f(f(512))))$。"
+ },
+ "gsm8k_192": {
+  "neden": "Geleneksel Çince yazılmış",
+  "soru": "Tom 每年种 10 棵树。他每年还会砍掉 2 棵树。他一开始有 50 棵树。10 年后，30% 的树死了。他还剩多少棵树？"
+ },
+ "MATH-number_theory-train_799": {
+  "neden": "Geleneksel Çince yazılmış",
+  "soru": "Donna 有 $n$ 盒甜甜圈。每盒有 $13$ 个甜甜圈。\n\n吃掉一个甜甜圈后，Donna 能把剩下的甜甜圈重新装进袋子里，使每个袋子恰好有 $9$ 个甜甜圈，且没有剩余。$n$ 的最小可能值是多少？"
+ },
+ "MATH-number_theory-train_962": {
+  "neden": "Geleneksel Çince yazılmış",
+  "soru": "Mady 有无限多个球和空盒子可以使用。这些空盒子每个最多能装四个球，从左到右排成一排。第一步，她在这一排的第一个盒子（最左边的盒子）里放一个球。之后的每一步，她都在这一排中第一个还能再放球的盒子里放一个球，并把它左边的所有盒子清空。Mady 完成第 $2010$ 步后，盒子里一共有多少个球？"
+ },
+ "gsm8k_584": {
+  "neden": "cümlenin yarısı İngilizce kalmış, 'contacts' yanlış çevrilmiş",
+  "soru": "1 盒装有 90 片一次性隐形眼镜，可供 Pete 使用 45 天。每盒 $100.00，目前打 10% 的折扣。如果他买 2 盒隐形眼镜，每副隐形眼镜要花多少钱？"
+ },
+ "gsm8k_719": {
+  "neden": "birimler İngilizce kalmış",
+  "soru": "Goldy 买了 20 袋大米，给了她的表亲 3 袋，给了她的兄弟 4 袋。如果每袋有 25 公斤大米，她一共给了表亲和兄弟多少公斤大米？"
+ },
+ "gsm8k_369": {
+  "neden": "'seniors' çevrilmemiş",
+  "soru": "44 名毕业班学生需要领奖。每名学生会得到一个价值 $20 的相框。每个相框需要刻上标志，每个相框额外增加 20% 的费用。其中 2 名学生还会得到价值 $5 的徽章。1/4 的学生是学生干部，他们需要得到每条 $12 的绶带。这些毕业生礼物一共要花多少钱？"
+ },
+ "gsm8k_1070": {
+  "neden": "'dozen' ve birimler çevrilmemiş",
+  "soru": "Dennis 每做一打羊角面包要用 1 磅黄油。他需要做 6 打羊角面包。杂货店目前有促销活动：买一磅黄油，第二磅半价。如果黄油每磅 $4.00，他买 6 磅黄油需要花多少钱？"
+ },
+ "gsm8k_609": {
+  "neden": "'dozen' çevrilmemiş",
+  "degistir": [
+   [
+    "1 dozen 羊角面包",
+    "1 打羊角面包"
+   ],
+   [
+    "4 dozen",
+    "4 打"
+   ]
+  ]
+ },
+ "gsm8k_753": {
+  "neden": "'dozen' çevrilmemiş",
+  "degistir": [
+   [
+    "8 dozen 玻璃杯和 4 dozen 盘子",
+    "8 打玻璃杯和 4 打盘子"
+   ]
+  ]
+ },
+ "MATH-algebra-train_1643": {
+  "neden": "fonksiyon koşulları İngilizce kalmış",
+  "degistir": [
+   [
+    "\\text{ if }x\\text{ is a multiple of 3 and 7}",
+    "\\text{ 若 }x\\text{ 是 3 和 7 的倍数}"
+   ],
+   [
+    "\\text{ if }x\\text{ is only a multiple of 7}",
+    "\\text{ 若 }x\\text{ 仅是 7 的倍数}"
+   ],
+   [
+    "\\text{ if }x\\text{ is only a multiple of 3}",
+    "\\text{ 若 }x\\text{ 仅是 3 的倍数}"
+   ],
+   [
+    "\\text{ if }x\\text{ is not a multiple of 3 or 7}",
+    "\\text{ 若 }x\\text{ 不是 3 或 7 的倍数}"
+   ]
+  ]
+ },
+ "gsm8k_1127": {
+  "neden": "elle okundu: sayı yazıyla ya da biçimi değişmiş, anlam doğru"
+ },
+ "gsm8k_485": {
+  "neden": "elle okundu: sayı yazıyla ya da biçimi değişmiş, anlam doğru"
+ },
+ "gsm8k_167": {
+  "neden": "elle okundu: sayı yazıyla ya da biçimi değişmiş, anlam doğru"
+ },
+ "gsm8k_70": {
+  "neden": "elle okundu: sayı yazıyla ya da biçimi değişmiş, anlam doğru"
+ },
+ "gsm8k_415": {
+  "neden": "elle okundu: sayı yazıyla ya da biçimi değişmiş, anlam doğru"
+ },
+ "gsm8k_916": {
+  "neden": "elle okundu: sayı yazıyla ya da biçimi değişmiş, anlam doğru"
+ },
+ "MATH-number_theory-test_404": {
+  "neden": "elle okundu: sayı yazıyla ya da biçimi değişmiş, anlam doğru"
+ },
+ "MATH-number_theory-test_314": {
+  "neden": "elle okundu: sayı yazıyla ya da biçimi değişmiş, anlam doğru"
+ }
+}

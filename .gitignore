@@ -6,8 +6,11 @@ __pycache__/
 .venv/
 venv/
 etiketleme/
-# Ana set çıktıları soru metinleri içerir (lisans): depoya girmez, bilgisayarlar arasında doğrudan paylaşılır
+# Türkçe ve İngilizce ana set depoya girmez (bilgisayarlar arasında doğrudan paylaşılır). Arapça ve Çince
+# setler (elle düzeltilmiş çeviriler) iki bilgisayarda aynı olsun diye depodadır (depo özel).
 data/ana_set.jsonl
 data/ana_set_en.jsonl
+data/ana_set_*.parca.jsonl
+data/ana_set_*_kontrol.csv
 data/ana_set_secim.csv
 data/ana_set_ceviri_bekleyen.csv

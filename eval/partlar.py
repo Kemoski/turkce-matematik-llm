@@ -31,7 +31,7 @@ import time
 from pathlib import Path
 
 from cozucu import ayarlar, model_client
-from cozucu.ayarlar import ANA_SET, ANA_SET_EN, SONUC_KLASORU
+from cozucu.ayarlar import ANA_SET, DILLER, SONUC_KLASORU, ana_set_yolu
 from cozucu.veri import jsonl_oku
 from eval.calistir import calistir, hucre_basina, tamamlananlar, veri_ozeti
 
@@ -55,12 +55,11 @@ PILOT_SURESI = {
 }
 VARSAYILAN_SURE = 15.0
 ONBELLEKTEN = {"pal_dogrulama"}  # model çalışmaz; kalan süreye eklenmez
-# Dil deneyi (--dil en): aynı sorular İngilizce; öz-tutarlılık (3 çağrı, en pahalı) çalıştırılmaz
-EN_CIKTI = SONUC_KLASORU / "ana_en"
+# Dil deneyi (--dil en/ar/zh): aynı sorular başka dilde; öz-tutarlılık (3 çağrı, en pahalı) çalıştırılmaz
 
 
 def asamalar() -> list[tuple]:
-    if ayarlar.PROMPT_DILI == "en":
+    if ayarlar.PROMPT_DILI != "tr":
         return [a for a in ASAMALAR if "cot_sc" not in a[2]]
     return ASAMALAR
 
@@ -172,19 +171,20 @@ def tabloyu_yazdir(satirlar: list[tuple[dict, dict]]) -> None:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Ana set deneyini parçalar hâlinde çalıştırır.")
     ap.add_argument("parca", nargs="?", default=None, help="parça numarası ya da 'sonraki'; boşsa liste")
-    ap.add_argument("--veri", type=Path, default=None, help="varsayılan: data/ana_set.jsonl (en: data/ana_set_en.jsonl)")
-    ap.add_argument("--cikti", type=Path, default=None, help="varsayılan: results/ana (en: results/ana_en)")
-    ap.add_argument("--dil", choices=["tr", "en"], default="tr",
-                    help="en: İngilizce set ve İngilizce prompt şablonlarıyla dil deneyi (öz-tutarlılık hariç)")
+    ap.add_argument("--veri", type=Path, default=None, help="varsayılan: data/ana_set.jsonl (diğer diller: data/ana_set_<dil>.jsonl)")
+    ap.add_argument("--cikti", type=Path, default=None, help="varsayılan: results/ana (diğer diller: results/ana_<dil>)")
+    ap.add_argument("--dil", choices=list(DILLER), default="tr",
+                    help="en/ar/zh: o dildeki set ve prompt şablonlarıyla dil deneyi (öz-tutarlılık hariç)")
     ap.add_argument("--dakika", type=float, default=None, help="en fazla bu kadar dakika çalış")
     ap.add_argument("--model", default=None,
                     help="yalnızca bu modellerin parçaları (virgüllü); iki bilgisayarda bölüşmek için")
     args = ap.parse_args(argv)
     ayarlar.PROMPT_DILI = args.dil
-    args.veri = args.veri or (ANA_SET_EN if args.dil == "en" else ANA_SET)
-    args.cikti = args.cikti or (EN_CIKTI if args.dil == "en" else VARSAYILAN_CIKTI)
+    args.veri = args.veri or ana_set_yolu(args.dil)
+    args.cikti = args.cikti or (VARSAYILAN_CIKTI if args.dil == "tr" else SONUC_KLASORU / f"ana_{args.dil}")
     if not args.veri.exists():
-        sys.exit(f"Veri seti yok: {args.veri}. Önce: python -m data.ana_set_olustur" + (" --dil en" if args.dil == "en" else ""))
+        komut = {"tr": "python -m data.ana_set_olustur", "en": "python -m data.ana_set_olustur --dil en"}
+        sys.exit(f"Veri seti yok: {args.veri}. Önce: " + komut.get(args.dil, f"python -m data.cevir --dil {args.dil}"))
     # Setin dili ile prompt dili aynı olmalı (İngilizce talimatla Türkçe soru çözülmesin)
     ilk = next(iter(jsonl_oku(args.veri)), {})
     if (ilk.get("dil") or "tr") != args.dil:
