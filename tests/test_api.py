@@ -53,6 +53,25 @@ def test_sicaklik_istekten_sonra_geri_alinir(istemci, sahte_ollama):
     assert sahte_ollama.cagrilar[-1]["options"]["temperature"] == 0.6 and ayarlar.SICAKLIK == 0.0
 
 
+def test_coz_ingilizce_talimatla(istemci, sahte_ollama):
+    istemci.post("/api/coz", json={"model": "m", "yontem": "cot", "soru": "What is 2+2?", "dil": "en"})
+    assert "Solve the question step by step" in sahte_ollama.cagrilar[-1]["messages"][-1]["content"]
+    assert ayarlar.PROMPT_DILI == "tr"  # istekten sonra geri alınır
+    assert istemci.post("/api/coz", json={"model": "m", "yontem": "cot", "soru": "x", "dil": "de"}).status_code == 400
+
+
+def test_dil_karsilastirma(istemci, tmp_path):
+    import json
+    for klasor, dogrular in (("ana", [1, 0, 0, 1]), ("ana_en", [1, 1, 1, 1])):
+        (tmp_path / "results" / klasor).mkdir(parents=True)
+        satirlar = [{"id": f"s{i}", "model": "m", "yontem": "cot", "tur": "sozel", "zorluk": 1, "dogru_mu": bool(d),
+                     "tahmin": 1, "dogru_cevap": 1, "ham_cikti": "x"} for i, d in enumerate(dogrular)]
+        (tmp_path / "results" / klasor / "k.jsonl").write_text("\n".join(json.dumps(s) for s in satirlar), encoding="utf-8")
+    v = istemci.get("/api/dil-karsilastirma").json()
+    assert v["soru"] == 4 and v["ozet"][0]["turkce"] == 50.0 and v["ozet"][0]["ingilizce"] == 100.0
+    assert v["konu"][0]["tur"] == "Sözel" and v["zorluk"][0]["zorluk"] == "Kolay"
+
+
 def test_hatali_istekler(istemci):
     assert istemci.post("/api/coz", json={"model": "m", "yontem": "yok", "soru": "a"}).status_code == 400
     assert istemci.post("/api/coz", json={"model": "m", "yontem": "cot", "soru": "  "}).status_code == 400

@@ -1,9 +1,16 @@
 <!doctype html>
-<html lang="tr">
+<html lang="tr" data-tema="acik">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Türkçe Matematik Çözücü</title>
+  <script>
+    // Tema, sayfa çizilmeden önce uygulanır (açılışta yanıp sönme olmasın)
+    try { const t = localStorage.getItem("tema"); if (t) document.documentElement.dataset.tema = t; } catch (_) {}
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
@@ -11,94 +18,136 @@
 </head>
 <body>
   <header class="ust">
-    <div class="marka">
-      <span class="logo">∑</span>
-      <div>
-        <h1>Türkçe Matematik Çözücü</h1>
-        <p>Yerel dil modelleriyle çözüm ve modelden bağımsız doğrulama</p>
-      </div>
+    <a class="marka" href="#" data-git="coz" aria-label="Türkçe Matematik Çözücü, ana sayfa">
+      <span class="logo" aria-hidden="true">∑</span>
+      <span class="marka-ad">Matematik<span class="soluk"> Çözücü</span></span>
+    </a>
+    <nav class="sekmeler" role="tablist" aria-label="Bölümler">
+      <span class="sekme-gosterge" aria-hidden="true"></span>
+      <button class="sekme etkin" data-sekme="coz" role="tab" aria-selected="true">Çöz</button>
+      <button class="sekme" data-sekme="karsilastir" role="tab" aria-selected="false">Karşılaştır</button>
+      <button class="sekme" data-sekme="sonuclar" role="tab" aria-selected="false">Sonuçlar</button>
+      <button class="sekme" data-sekme="dil" role="tab" aria-selected="false">Türkçe ↔ İngilizce</button>
+    </nav>
+    <div class="ust-sag">
+      <div class="durum" id="ollama-durum" title="Yerel model sunucusu"><span class="nokta"></span><span>Bağlanıyor…</span></div>
+      <button id="tema-dugme" class="ikon-dugme" aria-label="Karanlık moda geç" title="Tema">
+        <svg class="gunes" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><g><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></g></svg>
+        <svg class="ay" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.3A8.5 8.5 0 0 1 9.7 3.5a8.5 8.5 0 1 0 10.8 10.8z"/></svg>
+      </button>
     </div>
-    <div class="durum" id="ollama-durum"><span class="nokta"></span><span>Ollama kontrol ediliyor…</span></div>
   </header>
 
-  <div class="yerlesim">
-    <aside class="panel ayarlar">
-      <h2>Ayarlar</h2>
-      <label class="alan">Model
-        <select id="model"></select>
-      </label>
-      <div class="alan">Yöntem
-        <div id="yontemler" class="yontem-listesi" role="radiogroup"></div>
+  <main class="sahne">
+    <!-- ÇÖZ -->
+    <section id="coz" class="sekme-icerik etkin" role="tabpanel">
+      <div class="karsilama giris">
+        <p class="ust-etiket">Yerel dil modelleri · modelden bağımsız doğrulama</p>
+        <h1>Bir matematik sorusu yazın.<br><span class="soluk">Çözelim, sonra doğrulayalım.</span></h1>
       </div>
-      <label class="alan">Sıcaklık <span id="sicaklik-deger" class="soluk">0.0</span>
-        <input type="range" id="sicaklik" min="0" max="1" step="0.1" value="0">
-        <small class="soluk">0 = her seferinde aynı cevap (deneylerde kullanılan). cot_sc her zaman 0.7 kullanır.</small>
-      </label>
-    </aside>
 
-    <main>
-      <nav class="sekmeler" role="tablist">
-        <button class="sekme etkin" data-sekme="coz" role="tab">Soru Çöz</button>
-        <button class="sekme" data-sekme="karsilastir" role="tab">Karşılaştır</button>
-        <button class="sekme" data-sekme="sonuclar" role="tab">Sonuçlar</button>
-      </nav>
-
-      <!-- SORU ÇÖZ -->
-      <section id="coz" class="sekme-icerik etkin">
-        <div class="panel">
-          <label class="alan">Sorunuz
-            <textarea id="soru" rows="3" placeholder="Örn: fx fonksiyonu x^2 + 3X + 5'tir, f(4) kaçtır?"></textarea>
-          </label>
-          <div class="ornekler">
-            <span class="soluk">Örnekler:</span>
+      <div class="yazici kart giris" style="--i:1">
+        <label for="soru" class="gizli-etiket">Soru</label>
+        <textarea id="soru" rows="3" placeholder="Örn. fx fonksiyonu x^2 + 3X + 5'tir, f(4) kaçtır?"></textarea>
+        <div class="yazici-alt">
+          <div class="ornekler" aria-label="Örnek sorular">
             <button class="cip" data-ornek="fx fonksiyonu x^2 + 3X + 5'tir, f(4) kaçtır?">f(4) = ?</button>
             <button class="cip" data-ornek="f(x) = x² - 2x - 3 ve f(a) = 5 ise a'nın pozitif değeri kaçtır?">Denklem</button>
             <button class="cip" data-ornek="Bir otobüste 45 yolcu var. İlk durakta 12 kişi indi, 8 kişi bindi. Otobüste kaç yolcu oldu?">Sözel</button>
             <button class="cip" data-ornek="f(x) = 2x + 3 ise y(4) kaçtır?">Hatalı soru</button>
           </div>
-          <div class="test-getir">
-            <span class="soluk">veya test setinden:</span>
-            <select id="test-veri"><option value="ana">Ana set (4 konu × 3 zorluk)</option><option value="v2">v2 (300 soru)</option><option value="pilot">Pilot (100)</option><option value="tuzak">Tuzak (40)</option></select>
-            <select id="test-tur"><option value="">Her konu</option></select>
-            <select id="test-zorluk"><option value="">Her zorluk</option></select>
-            <button id="test-getir" class="ikincil">Rastgele soru getir</button>
-          </div>
-          <div id="soru-bilgi" class="soru-bilgi gizli"></div>
-          <div class="eylem">
-            <button id="coz-dugme" class="birincil">Çöz</button>
-            <span id="coz-sayac" class="soluk"></span>
+          <button id="coz-dugme" class="birincil coz-dugme" title="Çöz (Ctrl + Enter)">
+            <span>Çöz</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="ayar-satiri giris" style="--i:2">
+        <label class="ayar">
+          <span class="ayar-ad">Model</span>
+          <select id="model"></select>
+        </label>
+        <div class="ayar">
+          <span class="ayar-ad">Dil</span>
+          <div class="segment" id="dil-secim" role="radiogroup" aria-label="Talimat dili">
+            <button class="secili" data-dil="tr" role="radio" aria-checked="true">TR</button>
+            <button data-dil="en" role="radio" aria-checked="false">EN</button>
           </div>
         </div>
-        <div id="sonuc"></div>
-      </section>
+        <label class="ayar">
+          <span class="ayar-ad">Sıcaklık <b id="sicaklik-deger">0.0</b></span>
+          <input type="range" id="sicaklik" min="0" max="1" step="0.1" value="0">
+        </label>
+      </div>
 
-      <!-- KARŞILAŞTIR -->
-      <section id="karsilastir" class="sekme-icerik">
-        <div class="panel">
-          <label class="alan">Soru
-            <textarea id="k-soru" rows="2">fx fonksiyonu x^2 + 3X + 5'tir, f(4) kaçtır?</textarea>
-          </label>
-          <div class="iki-sutun">
-            <div><h3>A</h3><select id="k-model-a"></select><select id="k-yontem-a"></select></div>
-            <div><h3>B</h3><select id="k-model-b"></select><select id="k-yontem-b"></select></div>
-          </div>
-          <div class="eylem"><button id="k-dugme" class="birincil">İkisini de çöz</button><span id="k-sayac" class="soluk"></span></div>
+      <div class="yontemler giris" style="--i:3" id="yontemler" role="radiogroup" aria-label="Yöntem"></div>
+
+      <details class="test-kutu giris" style="--i:4">
+        <summary><span>Test setinden soru getir</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="test-getir">
+          <select id="test-veri">
+            <option value="ana">Ana set · Türkçe</option>
+            <option value="ana_en">Ana set · İngilizce</option>
+            <option value="v2">v2 (300 soru)</option>
+            <option value="pilot">Pilot (100)</option>
+            <option value="tuzak">Tuzak (40)</option>
+          </select>
+          <select id="test-tur"><option value="">Her konu</option></select>
+          <select id="test-zorluk"><option value="">Her zorluk</option></select>
+          <button id="test-getir" class="ikincil">Rastgele soru</button>
         </div>
-        <div class="iki-sutun"><div id="k-sonuc-a"></div><div id="k-sonuc-b"></div></div>
-      </section>
+      </details>
+      <div id="soru-bilgi" class="soru-bilgi gizli"></div>
 
-      <!-- SONUÇLAR -->
-      <section id="sonuclar" class="sekme-icerik">
-        <div class="panel satir">
-          <label class="alan yatay">Sonuç klasörü <select id="s-klasor"></select></label>
+      <div id="sonuc" class="sonuc-alani" aria-live="polite"></div>
+    </section>
+
+    <!-- KARŞILAŞTIR -->
+    <section id="karsilastir" class="sekme-icerik" role="tabpanel">
+      <div class="baslik-blok giris">
+        <h2>Aynı soru, iki farklı çözüm</h2>
+        <p class="soluk">İki model ya da iki yöntemi yan yana çalıştırın.</p>
+      </div>
+      <div class="kart giris" style="--i:1">
+        <label for="k-soru" class="gizli-etiket">Soru</label>
+        <textarea id="k-soru" rows="2">fx fonksiyonu x^2 + 3X + 5'tir, f(4) kaçtır?</textarea>
+        <div class="iki-sutun secim-sutun">
+          <div><span class="harf">A</span><select id="k-model-a"></select><select id="k-yontem-a"></select></div>
+          <div><span class="harf">B</span><select id="k-model-b"></select><select id="k-yontem-b"></select></div>
+        </div>
+        <div class="eylem"><button id="k-dugme" class="birincil">İkisini de çöz</button><span id="k-sayac" class="soluk sayac"></span></div>
+      </div>
+      <div class="iki-sutun"><div id="k-sonuc-a"></div><div id="k-sonuc-b"></div></div>
+    </section>
+
+    <!-- SONUÇLAR -->
+    <section id="sonuclar" class="sekme-icerik" role="tabpanel">
+      <div class="baslik-blok giris satir">
+        <div>
+          <h2>Deney sonuçları</h2>
+          <p class="soluk">Model ve yöntemlerin soru setindeki başarısı.</p>
+        </div>
+        <div class="satir sag">
+          <select id="s-klasor" aria-label="Sonuç klasörü"></select>
           <button id="s-yenile" class="ikincil">Yenile</button>
           <a id="s-excel" class="birincil baglanti" href="#">Excel indir</a>
         </div>
-        <div id="s-icerik"></div>
-      </section>
-    </main>
-  </div>
+      </div>
+      <div id="s-icerik"></div>
+    </section>
 
+    <!-- DİL -->
+    <section id="dil" class="sekme-icerik" role="tabpanel">
+      <div class="baslik-blok giris">
+        <h2>Türkçe ↔ İngilizce</h2>
+        <p class="soluk">Aynı soruların Türkçe ve İngilizce çözümleri, soru soru eşleştirilerek karşılaştırılır.</p>
+      </div>
+      <div id="d-icerik"></div>
+    </section>
+  </main>
+
+  <footer class="alt soluk">Selçuk Üniversitesi · Bilgisayar Mühendisliği · Yerel çalışır, veriler bilgisayardan çıkmaz</footer>
   <script src="/app.js"></script>
 </body>
 </html>
