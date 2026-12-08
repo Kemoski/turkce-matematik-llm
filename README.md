@@ -291,6 +291,23 @@ yazıyla yazılmış sayıların ("six" → "iki") ya da isimlerin yanlış çev
 insan tarafından denetlenmemiştir. (2) Çeviri modeli test edilen modellerden biridir; o modelin kendi
 çevirisini çözmesi hafif avantaj sağlayabilir. Raporda belirtilmelidir.
 
+### Sonuçlar (Aralık 2026)
+
+Altı model dört dilde de tamamlandı (toplam 115.152 çözüm). Düşünce zinciri (`cot`) doğruluğu, aynı 1.162 soru:
+
+| Model | Türkçe | İngilizce | Arapça | Çince |
+|---|---|---|---|---|
+| gemma4:e4b | 89,9 | 93,9 | 91,6 | 90,8 |
+| qwen3.5:9b | 85,3 | 93,7 | 86,7 | 90,1 |
+| qwen3.5:4b | 80,5 | 90,4 | 71,9 | 87,3 |
+| qwen2.5-coder:7b | 58,8 | 83,7 | 61,9 | 77,7 |
+| phi4-mini | 50,6 | 71,5 | 54,5 | 63,9 |
+| phi3.5-mini | 25,6 | 60,6 | 38,2 | 47,3 |
+
+Bütün yöntemlerin özet tabloları `docs/sonuclar/<dil>/` altındadır (doğruluk, güven grupları, ECE, konu ve zorluk
+kırılımları, McNemar, Türkçeyle fark). Ham kayıtlar (`results/`) soru metinlerini içerdiği için depoya girmez.
+Yorumlar rapordadır: `docs/teslim/Bitirme_Projesi_Raporu_Ana_Deney.pdf`.
+
 ## 6. Arayüz
 
 **Web arayüzü (önerilen, HTML/CSS/JS):**

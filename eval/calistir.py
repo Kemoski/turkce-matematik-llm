@@ -104,21 +104,43 @@ def veri_ozeti(yol: Path) -> str | None:
     return hashlib.sha256(yol.read_bytes()).hexdigest()[:12]
 
 
-def notlandir(tahmin, dogru_cevap, ham_cikti: str | None) -> tuple[object, bool]:
+# Cevabı yüzde olan sözel sorular (sorular tek tek okunarak seçildi). Bu sorularda "%70" yerine
+# oran olarak yazılan 0.7 de doğru sayılır. Genel bir ×100 kuralı kullanılmaz: ana sette bu
+# eşleşmelerin çoğu tesadüftür (örneğin gsm8k_413'te cevap 25 mum, 0.25 yanlıştır).
+YUZDE_CEVAPLI = frozenset({"gsm8k_458", "gsm8k_473", "gsm8k_806", "gsm8k_1012", "gsm8k_1094",
+                           "gsm8k_1152", "gsm8k_1239"})
+
+
+def yuzde_okuma(soru_id, tahmin, dogru_cevap):
+    """Yüzde cevaplı soruda oran olarak yazılmış tahmin (0.7) yüzdeye (70) çevrilince doğruysa yüzde değerini döndürür."""
+    if soru_id not in YUZDE_CEVAPLI or tahmin is None:
+        return None
+    try:
+        yuzde = float(tahmin) * 100
+    except (TypeError, ValueError):
+        return None
+    return yuzde if esit_mi(yuzde, dogru_cevap) else None
+
+
+def notlandir(tahmin, dogru_cevap, ham_cikti: str | None, soru_id: str | None = None) -> tuple[object, bool]:
     """
     "2,625" gibi iki türlü okunabilen yazımda (binlik 2625 / ondalık 2,625) okumalardan biri doğru
-    cevapsa o okuma alınır. (tahmin, ayraç düzeltmesi yapıldı mı) döndürür.
+    cevapsa o okuma alınır. Yüzde cevaplı sorularda (YUZDE_CEVAPLI) 0.7 = %70 kabul edilir.
+    (tahmin, düzeltme yapıldı mı) döndürür.
     """
     if esit_mi(tahmin, dogru_cevap):
         return tahmin, False
     alternatif = ondalik_okuma(ham_cikti, tahmin)
     if alternatif is not None and esit_mi(alternatif, dogru_cevap):
         return alternatif, True
+    yuzde = yuzde_okuma(soru_id, tahmin, dogru_cevap)
+    if yuzde is not None:
+        return yuzde, True
     return tahmin, False
 
 
 def kayit_olustur(ornek: dict, model: str, yontem: str, sonuc: dict, veri: str | None = None) -> dict:
-    tahmin, ayrac = notlandir(sonuc.get("tahmin"), ornek.get("dogru_cevap"), sonuc.get("ham_cikti"))
+    tahmin, ayrac = notlandir(sonuc.get("tahmin"), ornek.get("dogru_cevap"), sonuc.get("ham_cikti"), ornek.get("id"))
     if ayrac:
         sonuc = {**sonuc, "tahmin": tahmin}
     kayit = {

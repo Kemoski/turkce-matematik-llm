@@ -2,7 +2,8 @@
 Rapor için web arayüzünün ekran görüntüleri (Edge, başsız mod + DevTools protokolü).
 
 Ön koşul: Ollama açık ve web sunucusu çalışıyor (python -m api.sunucu).
-    python docs/teslim/ekran_goruntuleri.py   → docs/teslim/sekiller/ui_*.png
+    python docs/teslim/ekran_goruntuleri.py   → docs/teslim/sekiller/web_*.png
+    --yalniz-diller : soru çözdürmeden yalnızca Diller sekmesi
 """
 import base64
 import json
@@ -17,6 +18,7 @@ import websocket
 
 EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 PORT = 9333
+GENISLIK = 1120
 ADRES = "http://127.0.0.1:8000"
 MODEL = "qwen3.5:4b"
 CIKTI = Path(__file__).parent / "sekiller"
@@ -42,22 +44,10 @@ class Sekme:
     def bekle(self, kosul, sure=600):
         bitis = time.time() + sure
         while time.time() < bitis:
-            if self.js(kosul):
+            if self.js(f"!!({kosul})"):  # DOM nesnesi boş sözlük döner, mantıksal değere çevrilir
                 return True
             time.sleep(0.5)
         raise TimeoutError(kosul)
-
-    def goruntu(self, ad, secici=None, tam=True):
-        time.sleep(1.0)  # MathJax / animasyonlar
-        if secici:
-            kutu = self.js(f"(() => {{ const r = document.querySelector('{secici}').getBoundingClientRect();"
-                           " return [r.x, r.y + scrollY, r.width, r.height]; })()")
-            klip = {"x": kutu[0], "y": kutu[1], "width": kutu[2], "height": kutu[3], "scale": 1}
-            r = self.cagir("Page.captureScreenshot", format="png", clip=klip, captureBeyondViewport=True)
-        else:
-            r = self.cagir("Page.captureScreenshot", format="png", captureBeyondViewport=tam)
-        (CIKTI / ad).write_bytes(base64.b64decode(r["data"]))
-        print("kaydedildi:", ad)
 
 
 def yontem_sec(s, ad):
@@ -77,27 +67,44 @@ def coz(s, soru, yontem):
     s.bekle("!document.querySelector('#coz-dugme').disabled && !document.querySelector('#sonuc .yukleniyor')")
 
 
-def sorulari_coz(s):
-    # 1) Kendi sorum + pal_dogrulama (demo senaryosu)
-    coz(s, "fx fonksiyonu x^2 + 3X + 5'tir, f(4) kaçtır?", "pal_dogrulama")
-    s.goruntu("ui_pal_dogrulama.png")
-    # 2) Aynı soru zero_shot
-    coz(s, "fx fonksiyonu x^2 + 3X + 5'tir, f(4) kaçtır?", "zero_shot")
-    s.goruntu("ui_zero_shot.png")
-    # 3) Tanımsız fonksiyon soran soru → ön kontrol
-    coz(s, "f(x) = 2x + 1 olduğuna göre g(3) değeri nedir?", "pal_dogrulama")
-    s.goruntu("ui_on_kontrol.png")
-    # 4) Sözel problem + cot_sc
-    coz(s, "Ayşe'nin 12 kalemi var. Kardeşine 3 kalem verdi, sonra her biri 4 kalem içeren 2 kutu daha aldı. "
-           "Ayşe'nin şimdi kaç kalemi var?", "cot_sc")
-    s.goruntu("ui_cot_sc.png")
+SORU = "fx fonksiyonu x^2 + 3X + 5'tir, f(4) kaçtır?"
+
+
+def kirp(s, ad, bas, son, bosluk=14, ust=None):
+    """`bas` seçicisinin üstünden `son` seçicisinin altına kadar olan alanı kaydeder (ust: en fazla yükseklik, px)."""
+    time.sleep(2.5)  # sayı ve çubuk animasyonları bitsin
+    x, y, g, yuk = s.js(f"""(() => {{ const a = document.querySelector('{bas}').getBoundingClientRect();
+        const e = [...document.querySelectorAll('{son}')].pop().getBoundingClientRect();
+        const sol = Math.min(a.left, e.left), sag = Math.max(a.right, e.right);
+        return [sol, a.top + scrollY, sag - sol, e.bottom - a.top]; }})()""")
+    yuk = min(yuk, ust) if ust else yuk
+    sol, ust_y = max(0, x - bosluk), max(0, y - bosluk)
+    klip = {"x": sol, "y": ust_y, "width": min(GENISLIK, x + g + bosluk) - sol, "height": y + yuk + bosluk - ust_y, "scale": 1}
+    r = s.cagir("Page.captureScreenshot", format="png", clip=klip, captureBeyondViewport=True)
+    (CIKTI / ad).write_bytes(base64.b64decode(r["data"]))
+    print("kaydedildi:", ad, round(g), "x", round(yuk))
+
+
+def coz_goruntuleri(s):
+    coz(s, SORU, "pal_dogrulama")
+    s.js("scrollTo(0, 0)")
+    kirp(s, "web_soru.png", "header", "#yontemler")
+    kirp(s, "web_cevap.png", "#sonuc .sonuc-kart", "#sonuc .sonuc-kart")
+
+
+def deney_goruntuleri(s):
+    sekme_sec(s, "dil")
+    s.bekle("document.querySelector('#d-icerik .istatistikler')")
+    s.js("document.querySelector('#d-dil-secim button[data-hedef=zh]').click()")
+    s.bekle("document.querySelector('#d-icerik .istatistikler') && document.querySelector('#d-icerik').innerText.includes('ZH − TR')")
+    kirp(s, "web_diller.png", "#dil", "#d-icerik > .kart.panel:nth-child(2)")
 
 
 def main():
     CIKTI.mkdir(parents=True, exist_ok=True)
     profil = tempfile.mkdtemp(prefix="edge_rapor_")
     edge = subprocess.Popen([EDGE, "--headless=new", f"--remote-debugging-port={PORT}", f"--user-data-dir={profil}",
-                             "--window-size=1280,900", "--hide-scrollbars", "--force-device-scale-factor=1.5", "about:blank"])
+                             "--window-size=1120,900", "--hide-scrollbars", "--force-device-scale-factor=2", "about:blank"])
     try:
         for _ in range(40):
             try:
@@ -108,20 +115,16 @@ def main():
         sayfa = next(h for h in hedefler if h["type"] == "page")
         s = Sekme(sayfa["webSocketDebuggerUrl"])
         s.cagir("Page.enable")
-        s.cagir("Emulation.setDeviceMetricsOverride", width=1280, height=900, deviceScaleFactor=1.5, mobile=False)
+        s.cagir("Emulation.setDeviceMetricsOverride", width=GENISLIK, height=900, deviceScaleFactor=2, mobile=False)
         s.cagir("Page.navigate", url=ADRES)
         s.bekle("document.querySelectorAll('#model option').length > 0 && document.querySelectorAll('.yontem').length > 0", 60)
         s.js(f"document.querySelector('#model').value = '{MODEL}'; document.querySelector('#model').dispatchEvent(new Event('change'))")
 
-        if "--yalniz-sonuclar" not in sys.argv:
-            sorulari_coz(s)
-        # 5) Sonuçlar sekmesi
-        sekme_sec(s, "sonuclar")
-        s.js("document.querySelector('#s-yenile').click()")
-        time.sleep(1)
-        s.bekle("document.querySelector('#s-icerik').innerText.length > 100", 60)
-        s.cagir("Emulation.setDeviceMetricsOverride", width=1280, height=900, deviceScaleFactor=1.5, mobile=False)
-        s.goruntu("ui_sonuclar.png", tam=False)  # tablo çok geniş: yalnızca görünen alan
+        # Sabit üst çubuk görüntünün ortasına düşmesin
+        s.js("document.querySelector('header').style.position = 'static'")
+        if "--yalniz-diller" not in sys.argv:
+            coz_goruntuleri(s)
+        deney_goruntuleri(s)
     finally:
         edge.terminate()
 

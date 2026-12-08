@@ -211,6 +211,7 @@ Mevcut `pilot_app/cevap.py` kullanılır ve **testleri korunur**:
 - `<think>...</think>` blokları silinir.
 - Türkçe ve İngilizce sayı biçimleri: `3,5` = `3.5`; `1.000` = `1000`; `1,000` = `1000`; `7/2` = `3.5`; `%40`, `$`, `₺` temizlenir.
 - Eşitlik: göreli tolerans `1e-4`.
+- Notlandırma ekleri (`eval/calistir.py: notlandir`, eski kayıtlara `eval.analiz.yukle` uygular): "2,625" iki türlü okunabiliyorsa doğru okuma alınır; cevabı yüzde olan 7 sözel soruda (`YUZDE_CEVAPLI`) 0.7 = %70 kabul edilir. Genel ×100 kuralı yok (tesadüfi eşleşmeler var).
 
 ### 8.4 Kayıt formatı (`results/<tarih>_<model>_<yontem>.jsonl`)
 ```json

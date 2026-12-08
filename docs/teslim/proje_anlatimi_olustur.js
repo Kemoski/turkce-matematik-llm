@@ -10,7 +10,6 @@ const {
 const FONT = "Calibri";
 const GEN = 9638;                       // A4, 2 cm kenar boşluğu → metin genişliği (DXA)
 const SEKIL = path.join(__dirname, "sekiller");
-const ANA_EN = path.join(__dirname, "..", "..", "results", "ana_en", "dil", "dil_cubuk.png");
 const govde = [];
 
 function runs(metin, ek = {}) {
@@ -68,7 +67,6 @@ govde.push(new Paragraph({ alignment: AlignmentType.LEFT, spacing: { before: 240
 govde.push(new Paragraph({ spacing: { after: 400 }, children: [new TextRun({ text: "Yerel dil modelleriyle Türkçe matematik sorusu çözme ve cevap doğrulama — baştan sona, sade bir dille", font: FONT, size: 28, color: "595959" })] }));
 P("Bu belge bir rapor değil. Projeyi ikimizin baştan sona anlaması ve hocalara kendi cümlelerimizle rahatça anlatabilmemiz için hazırlanmış bir rehber. Resmî ve ayrıntılı hâli proje raporunda, slaytlar sunum dosyasında.",
   "Nasıl kullanılır: Önce 1. bölümü okuyun, projenin tamamı tek sayfada orada. Sonra sırayla gidin. Gri kutular “sunumda bunu söyle” notlarıdır. En sonda hocaların sorabileceği sorular ve kısa cevapları var.");
-KUTU("Not", "Bu belge, İngilizce deneyin de bittiği varsayımıyla yazıldı. İngilizce sonuçlardan elimizde olan 4 modelin gerçek sayıları var; İkbal'in iki modeli (Qwen3.5 4B ve Phi-3.5-mini) gelince ilgili tabloya eklenmeli. Bu yerler metinde açıkça işaretli.");
 govde.push(new Paragraph({ children: [new TextRun({ text: "İçindekiler", font: FONT, size: 28, bold: true })], spacing: { before: 400, after: 120 } }));
 govde.push(new TableOfContents("İçindekiler", { hyperlink: true, headingStyleRange: "1-2" }));
 
@@ -79,13 +77,13 @@ P("**Problem.** Büyük dil modelleri (ChatGPT benzeri modeller) matematik sorul
   "**Neyi ölçtük.** İki sorunun cevabını aradık:");
 SIRA(["Hangi model ve hangi çözüm yöntemi Türkçe matematik sorularında en doğru sonucu veriyor?",
   "Modelden bağımsız doğrulama, doğru ve yanlış cevapları birbirinden ayırabiliyor mu?"]);
-P("**Nasıl ölçtük.** Dört konuda (sözel problem, denklem, fonksiyon, sayılar) ve üç zorlukta (Kolay, Orta, Zor) toplam **1.162 soruluk** bir set hazırladık. Bu seti **6 model** ve **5 yöntemle** çözdürdük; toplam **31.488 çözüm** yapıldı. Sonra aynı soruları İngilizce de çözdürüp Türkçeyle karşılaştırdık.",
+P("**Nasıl ölçtük.** Dört konuda (sözel problem, denklem, fonksiyon, sayılar) ve üç zorlukta (Kolay, Orta, Zor) toplam **1.162 soruluk** bir set hazırladık. Bu seti **6 model** ve **5 yöntemle** çözdürdük; toplam **31.488 çözüm** yapıldı. Sonra aynı soruları İngilizce, Arapça ve Çince de çözdürüp Türkçeyle karşılaştırdık; dört dilde toplam **115.152 çözüm** oldu.",
   "**Ne bulduk (en kısa hâliyle).**");
-MADDE(["En iyi kombinasyon: **Gemma 4 E4B + düşünce zinciri (adım adım çözüm), %89,8 doğru.**",
+MADDE(["En iyi kombinasyon: **Gemma 4 E4B + düşünce zinciri (adım adım çözüm), %89,9 doğru.**",
   "Modele adım adım düşündürmek her modelde doğrudan cevaptan çok daha iyi (%13–21 → %26–90).",
   "Doğrulama katmanı çalışıyor: “yüksek güven” dediği cevaplar beş modelde **%93–98** doğru, “düşük güven” dedikleri **%10–52** doğru.",
   "Elle koyduğumuz zorluk etiketleri tutarlı: altı modelin hepsinde doğruluk Kolay → Orta → Zor düzenli olarak düşüyor.",
-  "Aynı sorular İngilizce sorulunca modeller daha başarılı; fark güçlü modellerde küçük (+4), zayıf modellerde çok büyük (+21 ile +25 puan)."]);
+  "Aynı sorular İngilizce sorulunca altı modelin hepsi daha başarılı; fark en güçlü modelde küçük (+4), zayıf modellerde çok büyük (+21 ile +35 puan). Çince arada, Arapça ise modele göre değişiyor."]);
 KUTU("Sunumda açılış cümlesi", "“Küçük, yerel dil modelleri Türkçe matematik sorularını ne kadar doğru çözebiliyor ve bir cevabın doğru olup olmadığını modelin kendisine sormadan anlayabilir miyiz? Bu projede ikisini de sayısal olarak ölçtük.”");
 
 // =====================================================================================
@@ -98,7 +96,7 @@ TABLO(["Kavram", "Basitçe ne demek?"], [
   ["Parametre (4B, 9B)", "Modelin “boyutu”. 4B = 4 milyar sayı (ağırlık). Büyük model genelde daha akıllı ama daha yavaş ve daha çok bellek ister."],
   ["Q4 sıkıştırma", "Modelin sayılarını 16 bit yerine yaklaşık 4 bitle saklamak. 9B'lik model 18 GB'tan ~6,5 GB'a iner, 8 GB ekran kartına sığar."],
   ["Prompt (talimat)", "Modele soruyla birlikte gönderdiğimiz yönerge. Örn. “Soruyu adım adım çöz, cevabı \\boxed{} içine yaz.”"],
-  ["Sıcaklık (temperature)", "Modelin ne kadar “rastgele” cevap vereceği. 0 = her seferinde aynı cevap. Deneylerde 0 kullandık (tekrarlanabilirlik için)."],
+  ["Sıcaklık (temperature)", "Modelin ne kadar “rastgele” cevap vereceği. 0 = her adımda en olası parça seçilir, rastgelelik yok. Deneylerde 0 kullandık. Yine de farklı bilgisayarlarda sonuç birebir aynı çıkmıyor (Bölüm 8.4)."],
   ["Token", "Modelin metni böldüğü parçalar (kabaca hece/kelime parçası). Uzun cevap = çok token = daha uzun süre."],
   ["Doğruluk", "Doğru cevaplanan soru sayısı ÷ toplam soru. Ana ölçütümüz."],
   ["Güven aralığı (Wilson)", "“Doğruluk %85” dediğimizde gerçek değerin büyük olasılıkla bulunduğu aralık (örn. %83–87)."],
@@ -200,15 +198,17 @@ P("İki hücrede 100'e ulaşılamadı (Kolay fonksiyonda 97, Zor sayılarda 65 u
 // =====================================================================================
 H1("6. Deneyi nasıl yaptık?");
 H2("6.1. İş bölümü ve iki bilgisayar");
-P("Toplam iş çok uzun olduğu için modelleri iki bilgisayara böldük. Doğruluk sonuçları bilgisayardan etkilenmez; ama süreler donanıma bağlı olduğu için süre karşılaştırmasını yalnızca aynı bilgisayardaki modeller arasında yaptık.");
+P("Toplam iş çok uzun olduğu için modelleri iki bilgisayara böldük. Doğruluk bilgisayardan bilgisayara en fazla 2 puan değişti (Bölüm 8.4). Süreler donanıma bağlı olduğu için süre karşılaştırmasını yalnızca aynı bilgisayardaki modeller arasında yaptık.");
 TABLO(["Deney", "Ali'nin bilgisayarı", "İkbal'in bilgisayarı"], [
   ["Türkçe", "gemma4:e4b, qwen3.5:9b, qwen2.5-coder:7b, phi4-mini (ve phi3.5'in tekrarlanan PAL çözümleri)", "qwen3.5:4b, phi3.5-mini (düşünce zinciri, öz-tutarlılık)"],
   ["İngilizce", "gemma4:e4b, qwen3.5:9b, qwen2.5-coder:7b, phi4-mini", "qwen3.5:4b, phi3.5-mini"],
+  ["Arapça", "Altı modelin hepsi", "qwen3.5:4b, phi3.5-mini (tekrar; iki bilgisayarı karşılaştırmak için)"],
+  ["Çince", "gemma4:e4b, qwen3.5:9b, qwen2.5-coder:7b, phi4-mini", "qwen3.5:4b, phi3.5-mini"],
 ], [1.4, 3.6, 3]);
 H2("6.2. Deney nasıl yürütüldü?");
 MADDE(["Her model 4 yöntemle (doğrudan cevap, düşünce zinciri, PAL, PAL + doğrulama) **1.162 sorunun tamamını** çözdü. En pahalı yöntem olan öz-tutarlılık (her soruda 3 çağrı) süre nedeniyle her hücreden 50 soru, yani **600 soruda** çalıştırıldı.",
   "İş “parçalara” bölündü ve gece boyu tek komutla çalıştı: `python -m eval.partlar hepsi --model …`. Elektrik kesilse ya da bilgisayar kapansa bile aynı komut kaldığı yerden devam ediyor; her soru çözülür çözülmez diske yazılıyor.",
-  "PAL + doğrulama için model yeniden çalışmadı: sıcaklık 0'da aynı soru aynı cevabı verdiği için düşünce zinciri ve PAL'ın kayıtlı yanıtları kullanıldı. Sonuç aynı, süre çok daha kısa.",
+  "PAL + doğrulama için model yeniden çalışmadı: sıcaklık 0'da aynı bilgisayarda aynı isteğin aynı yanıtı vermesi beklendiği için düşünce zinciri ve PAL'ın kayıtlı yanıtları kullanıldı. Sonuç aynı, süre çok daha kısa.",
   "**Birleştirme:** Her bilgisayar sonuçlarını `results/ana/` klasörüne model adıyla ayrı dosyalar olarak yazdı. İkbal'in dosyalarını Ali'nin klasörüne kopyaladık; her kayıt (soru kimliği, model, yöntem) üçlüsüyle tanımlı olduğu için çakışma olmadı."]);
 H2("6.3. Karşılaştığımız sorunlar (anlatmaya değer)");
 TABLO(["Sorun", "Ne oldu?", "Nasıl çözdük?"], [
@@ -216,6 +216,7 @@ TABLO(["Sorun", "Ne oldu?", "Nasıl çözdük?"], [
   ["Ollama'nın bozulması", "Uzun çalışmalarda phi4-mini PAL yanıtlarının %96'sını boş verdi; phi3.5'te %75 “döngü” görüldü", "Ollama yeniden başlatılınca aynı sorular düzgün çözüldü. Şüpheli yanıtta modeli yeniden yükleyip tekrar soran bir koruma ekledik ve etkilenen çözümleri yeniden yaptık"],
   ["Ön kontrolün yanlış alarmı", "“Tanımsız fonksiyon” yakalayıcısı 3 geçerli soruyu (d(q), f⁻¹, fᵃ gösterimli) reddetti", "Ana sette ön kontrolü kapattık, 3 soru yeniden çözüldü"],
   ["Ondalık ayraç", "“2,625” ve “2.625” yanlışlıkla 2625 okunuyordu", "İki okumadan biri doğruysa doğru saydık"],
+  ["Yüzde cevaplar", "Cevabı %70 olan soruda model 0,7 yazınca yanlış sayılıyordu", "Cevabı yüzde olan 7 soruyu elle belirledik; yalnızca onlarda oran yazımını da doğru saydık"],
 ], [1.6, 3.2, 3.2]);
 KUTU("Bunu sunumda neden anlatmalı?", "Gerçek bir deneyde her şeyin yolunda gitmediğini, bizim bunu fark edip veriyle (yeniden başlatınca düzelmesi) kanıtladığımızı ve düzelttiğimizi gösterir. Örneğin phi3.5'in PAL doğruluğu bu düzeltmeyle %6,7'den %35,9'a çıktı.");
 
@@ -232,64 +233,73 @@ MADDE(["**Doğruluk:** Ayıklanan cevap doğru cevaba (göreli 10⁻⁴ tolerans
 H1("8. Sonuçlar");
 H2("8.1. Genel tablo (Türkçe)");
 TABLO(["Model", "Doğrudan", "Düşünce zinciri", "Öz-tutarlılık*", "PAL", "PAL + doğr."], [
-  ["Gemma 4 E4B", "17,6", "**89,8**", "90,0", "84,9", "89,8"],
-  ["Qwen3.5 9B", "20,9", "85,2", "88,3", "74,2", "85,2"],
-  ["Qwen3.5 4B", "13,0", "80,4", "82,7", "69,2", "80,4"],
+  ["Gemma 4 E4B", "17,6", "**89,9**", "90,0", "84,9", "89,9"],
+  ["Qwen3.5 9B", "20,9", "85,3", "88,3", "74,4", "85,3"],
+  ["Qwen3.5 4B", "13,0", "80,5", "82,7", "69,3", "80,5"],
   ["Qwen2.5-Coder 7B", "18,3", "58,8", "61,5", "61,4", "58,9"],
-  ["Phi-4-mini", "20,7", "50,5", "50,2", "48,3", "50,5"],
+  ["Phi-4-mini", "20,7", "50,6", "50,2", "48,3", "50,6"],
   ["Phi-3.5-mini", "19,4", "25,6", "26,3", "35,9", "25,0"],
 ], [2.2, 1.1, 1.4, 1.4, 1, 1.2]);
 P("~* Öz-tutarlılık 600 soruda, diğerleri 1.162 soruda. Değerler yüzde doğruluk.~");
 SEKIL_EKLE(path.join(SEKIL, "ana_dogruluk.png"), "Model ve yönteme göre doğruluk (hata çubukları %95 güven aralığı)", 560);
 H2("8.2. Yedi bulgu ve nasıl yorumlanır");
-SIRA(["**Model sıralaması net:** Gemma > Qwen 9B > Qwen 4B > Coder > Phi-4 > Phi-3.5. 15 model çiftinin hepsinde fark anlamlı (McNemar p < 0,001). Aynı ailede büyük model daha iyi (Qwen 9B, 4B'den 4,8 puan); yeni kuşak eskisinden çok daha iyi (Phi-4, Phi-3.5'ten 24,9 puan).",
+SIRA(["**Model sıralaması net:** Gemma > Qwen 9B > Qwen 4B > Coder > Phi-4 > Phi-3.5. 15 model çiftinin hepsinde fark anlamlı (McNemar p < 0,001). Aynı ailede büyük model daha iyi (Qwen 9B, 4B'den 4,8 puan); yeni kuşak eskisinden çok daha iyi (Phi-4, Phi-3.5'ten 25,0 puan).",
   "**Adım adım düşündürmek her modelde işe yarıyor:** doğrudan cevap %13–21'de kalırken düşünce zinciri %26–90. Kojima ve ark. (2022) ile Wei ve ark. (2022) bulgusu Türkçede ve küçük modellerde de geçerli.",
   "**Zorluk etiketleri tutarlı:** Her modelde Kolay > Orta > Zor (Gemma 97 / 93 / 79). Zayıf modeller Zor'da daha çok kaybediyor (32–36 puan; güçlülerde 18–24).",
   "**Konular:** Denklem en kolay (Qwen 9B'de %95). Güçlü modeller en çok sözelde, zayıf modeller sayılarda zorlanıyor (Phi-3.5 sayılarda %8).",
   "**PAL modele göre değişiyor:** Güçlü modellerde düşünce zincirinden 5–11 puan kötü, en zayıf modelde 10 puan iyi. Yorum: Gao ve ark. (2023)'e göre PAL'ın avantajı hesabı bilgisayara bırakmak. Hesap hatası yapan zayıf model bundan kazanıyor; hesabı zaten doğru yapan güçlü model ise soruyu koda dökerken hata yapıyor.",
   "**Öz-tutarlılık az kazandırıyor:** Aynı 600 soruda +0,7 ile +4,5 puan, buna karşılık ~3 kat süre. Wang ve ark. (2023) 40 çözümle +17,9 puan bulmuştu; biz donanım nedeniyle 3 çözüm kullandık.",
   "**Doğrulama işe yarıyor (asıl katkı):** “Yüksek güven” cevapları beş modelde %93–98 doğru (Qwen 9B'de 803 cevabın %97,9'u). “Düşük güven” cevapları %10–52 doğru. Yani sistem “emin değilim” dediğinde gerçekten dikkat etmek gerekiyor."]);
-SEKIL_EKLE(path.join(SEKIL, "ana_guven.png"), "PAL + doğrulama: güven etiketine göre doğruluk (çubuk üstü: cevap sayısı)", 560);
-SEKIL_EKLE(path.join(SEKIL, "ana_zorluk.png"), "Zorluğa göre düşünce zinciri doğruluğu", 500);
+SEKIL_EKLE(path.join(SEKIL, "ana_guven.png"), "PAL + doğrulama: güven etiketine göre doğruluk (çubuk üstü: cevap sayısı)", 400);
+SEKIL_EKLE(path.join(SEKIL, "ana_zorluk.png"), "Zorluğa göre düşünce zinciri doğruluğu", 400);
 
-H2("8.3. Türkçe ↔ İngilizce");
-P("Aynı 1.162 soruyu İngilizce metin ve İngilizce talimatla çözdürdük (öz-tutarlılık hariç) ve soru soru eşleştirerek karşılaştırdık.");
-TABLO(["Model", "Türkçe", "İngilizce", "Fark", "Anlamlı mı?"], [
-  ["Gemma 4 E4B", "89,8", "93,8", "+4,0", "Evet (p < 0,001)"],
-  ["Qwen3.5 9B", "85,2", "93,6", "+8,4", "Evet"],
-  ["Qwen2.5-Coder 7B", "58,8", "83,7", "+25,0", "Evet"],
-  ["Phi-4-mini", "50,5", "71,4", "+20,9", "Evet"],
-  ["Qwen3.5 4B", "80,4", "~eklenecek~", "", ""],
-  ["Phi-3.5-mini", "25,6", "~eklenecek~", "", ""],
-], [2.4, 1.3, 1.5, 1.2, 1.8]);
-P("~Düşünce zinciri doğruluğu (%). Son iki satır İkbal'in İngilizce sonuçlarıyla doldurulacak.~");
-SEKIL_EKLE(ANA_EN, "Düşünce zinciri: Türkçe ve İngilizce doğruluk (mevcut 4 model)", 500);
-MADDE(["**İngilizce her modelde daha iyi**, ama fark modelin gücüne bağlı: Gemma yalnızca 4 puan, kod modeli ve Phi-4 21–25 puan kaybediyor Türkçede.",
-  "**Fark konuya bağlı:** Sözel ve sayılarda büyük (dil ağırlıklı sorular), denklem ve fonksiyonda küçük (matematik gösterimi iki dilde aynı). Gemma ve Qwen 9B'de denklem/fonksiyon farkı istatistiksel olarak anlamlı değil.",
-  "**Zorlukla artıyor:** Gemma'da Kolay +0,8, Zor +8,8."]);
-KUTU("Dürüst yorum (hoca sorarsa)", "İngilizcedeki üstünlüğün bir kısmı Türkçe zorluğundan değil, iki başka şeyden gelebilir: (1) GSM8K ve MATH'in aslı İngilizce, modeller bu soruları eğitimde görmüş olabilir; (2) Türkçe sürümler çeviri olduğu için içlerinde çeviri kusurları var (biz 24 tanesini düzelttik). Bu yüzden “Türkçe kesin şu kadar kötü” demiyoruz; “küçük modeller Türkçede belirgin biçimde zorlanıyor ve fark zayıf modellerde çok büyük” diyoruz.");
+H2("8.3. Dil deneyi: Türkçe, İngilizce, Arapça, Çince");
+P("Aynı 1.162 soruyu dört dilde çözdürdük; talimat da sorunun dilindeydi. Öz-tutarlılık yalnızca Türkçede çalıştı. İngilizce metinler soruların özgün hâli. Arapça ve Çinceyi Gemma 4 E4B ile İngilizceden çevirdik, sonra yazılım araçları ve bir yapay zekâ asistanıyla denetledik; ana dili bu diller olan biri kontrol etmedi.");
+TABLO(["Model", "Türkçe", "İngilizce", "Arapça", "Çince"], [
+  ["Gemma 4 E4B", "89,9", "93,9 (+4,0*)", "91,6 (+1,6)", "90,8 (+0,9)"],
+  ["Qwen3.5 9B", "85,3", "93,7 (+8,4*)", "86,7 (+1,5)", "90,1 (+4,8*)"],
+  ["Qwen3.5 4B", "80,5", "90,4 (+10,0*)", "71,9 (−8,6*)", "87,3 (+6,9*)"],
+  ["Qwen2.5-Coder 7B", "58,8", "83,7 (+25,0*)", "61,9 (+3,1*)", "77,7 (+18,9*)"],
+  ["Phi-4-mini", "50,6", "71,5 (+20,9*)", "54,5 (+3,9*)", "63,9 (+13,3*)"],
+  ["Phi-3.5-mini", "25,6", "60,6 (+34,9*)", "38,2 (+12,6*)", "47,3 (+21,7*)"],
+], [2.2, 1, 1.6, 1.6, 1.6]);
+P("~Düşünce zinciri doğruluğu (%). Parantez içinde Türkçeye göre fark (puan). * fark istatistiksel olarak anlamlı (McNemar p < 0,05).~");
+SEKIL_EKLE(path.join(SEKIL, "ana_dil.png"), "Düşünce zinciri: dört dilde doğruluk", 540);
+MADDE(["**İngilizce altı modelin hepsinde en iyi dil.** Gemma Türkçede yalnızca 4 puan kaybediyor, Phi-3.5 ise 35 puan.",
+  "**Çince arada:** beş modelde Türkçeden iyi, altı modelde de İngilizceden kötü.",
+  "**Arapça karışık:** Gemma ve Qwen 9B'de Türkçeyle aynı sayılır. Qwen 4B 8,6 puan kaybediyor, çünkü Arapçada hesabı yapmadan kısa kesip sayı yazıyor. Phi-3.5 ise 12,6 puan kazanıyor.",
+  "**Model sıralaması dört dilde de aynı.** Yalnız Gemma ile Qwen 9B arasındaki fark İngilizce ve Çincede anlamlı değil.",
+  "**Fark konuya bağlı:** En çok sözel ve sayılarda, yani dilin ağır bastığı sorularda. Denklemde güçlü modeller dilden az etkileniyor.",
+  "**Doğrulama dört dilde de çalışıyor:** Yüksek güven dediği cevaplar Phi-3.5 dışındaki beş modelde her dilde %92–99 doğru."]);
+KUTU("Dürüst yorum (hoca sorarsa)", "İngilizcedeki üstünlüğün bir kısmı Türkçe zorluğundan değil, iki başka şeyden gelebilir: (1) GSM8K ve MATH'in aslı İngilizce, modeller bu soruları eğitimde görmüş olabilir; (2) Türkçe metinlerin bir kısmı çeviri olduğu için çeviri kusurları var (sözel sorularda 24 tanesini düzelttik). Bu yüzden “Türkçe kesin şu kadar kötü” demiyoruz; “küçük modeller Türkçede belirgin biçimde zorlanıyor ve fark zayıf modellerde çok büyük” diyoruz.");
+
+H2("8.4. Aynı deney iki bilgisayarda aynı sonucu veriyor mu?");
+P("Arapça deneyi iki modelle (Qwen3.5 4B ve Phi-3.5-mini) iki bilgisayarda da yaptık. Toplam doğruluk en fazla **2 puan** değişti ve fark hiçbir yöntemde anlamlı çıkmadı. Ama tek tek sorularda cevaplar her zaman aynı değil: düşünce zincirinde Qwen 4B soruların %78'inde, Phi-3.5 %55'inde iki bilgisayarda aynı cevabı verdi.",
+  "Olası neden: model her adımda milyonlarca ondalıklı işlem yapıyor. Farklı donanım bunları son basamaklarda çok az farklı hesaplayabiliyor. İki aday kelime neredeyse eşitse bu küçük fark seçimi, o da cevabın devamını değiştiriyor. Bu yüzden 2 puandan küçük farklara büyük anlam yüklemiyoruz.");
 
 // =====================================================================================
 H1("9. Yazılım: hangi parça ne işe yarıyor?");
 TABLO(["Klasör / dosya", "Ne yapar?"], [
   ["cozucu/model_client.py", "Ollama ile konuşur: soruyu gönderir, cevabı alır; bozuk yanıtta modeli yeniden yükleyip tekrar dener."],
   ["cozucu/cevap.py", "Modelin uzun metninden nihai sayıyı çeker, sayı biçimlerini düzeltir, iki cevabı karşılaştırır."],
-  ["cozucu/solvers/", "Beş yöntem (her biri ayrı dosya) ve tüm prompt şablonları (Türkçe ve İngilizce)."],
+  ["cozucu/solvers/", "Beş yöntem (her biri ayrı dosya) ve tüm prompt şablonları (dört dilde)."],
   ["cozucu/verifiers/", "Güvenli kod çalıştırma, uzlaşma, yerine koyma ve güven skoru."],
-  ["data/", "Soru setlerini kurar (Excel → ana set, İngilizce set), soru üretici, etiket uyumu aracı."],
+  ["data/", "Soru setlerini kurar (Excel → ana set, İngilizce set), Arapça ve Çinceye çevirir, soru üretici, etiket uyumu aracı."],
   ["eval/partlar.py", "Deneyi parçalara bölüp çalıştırır, kaldığı yerden devam eder, iki bilgisayara bölüşmeyi sağlar."],
   ["eval/analiz.py", "Tüm tabloları, grafikleri, güven aralıklarını, McNemar ve ECE'yi hesaplar; Excel raporu üretir."],
-  ["eval/dil_karsilastir.py", "Türkçe ve İngilizce sonuçları soru soru eşleştirip karşılaştırır."],
+  ["eval/dil_karsilastir.py", "Türkçe sonuçları diğer dillerle soru soru eşleştirip karşılaştırır."],
   ["api/ ve web/", "Web arayüzü: sunucu (FastAPI) ve HTML/CSS/JavaScript sayfası."],
-  ["tests/", "366 otomatik test: gerçek model olmadan, sahte bir Ollama ile tüm parçaları sınar."],
+  ["tests/", "398 otomatik test: gerçek model olmadan, sahte bir Ollama ile tüm parçaları sınar."],
 ], [2.6, 5.4]);
 P("**Web arayüzü** (`python -m api.sunucu` → http://127.0.0.1:8000) dört sekmeden oluşuyor:");
-MADDE(["**Çöz:** Soru yaz (ya da test setinden getir), model, yöntem ve dili (TR/EN) seç. Cevap, güven etiketi, doğrulama akışı (adım adım çözüm → kod → uzlaşma → güven), çözüm adımları ve çalıştırılan kod görünür.",
+MADDE(["**Çöz:** Soru yaz (ya da test setinden getir), model, dil (TR/EN/AR/ZH), sıcaklık ve yöntemi seç. Cevap, güven etiketi, doğrulama akışı (adım adım çözüm → kod → uzlaşma → güven), çözüm adımları ve çalıştırılan kod görünür.",
   "**Karşılaştır:** Aynı soruyu iki model ya da iki yöntemle yan yana çözer.",
   "**Sonuçlar:** Deney tabloları, grafikler, soru soru doğru/yanlış gezgini ve Excel indirme.",
-  "**Türkçe ↔ İngilizce:** Dil karşılaştırmasının grafik ve tabloları.",
-  "Açık/koyu tema düğmesi sağ üstte."]);
-KUTU("Canlı demo önerisi (2–3 dakika)", "1) “fx fonksiyonu x^2 + 3X + 5'tir, f(4) kaçtır?” sorusunu PAL + doğrulama ile çözün: iki yol 33 bulur, yüksek güven. 2) Aynı soruyu doğrudan cevapla çözün: yanlış çıkabilir, hiçbir uyarı yok (yöntem farkı). 3) Sonuçlar sekmesinde ısı tablosunu ve güven grafiğini gösterin. 4) Türkçe ↔ İngilizce sekmesini gösterin. Not: ilk soruda model belleğe yüklenirken 30–60 sn sürebilir; demodan önce bir soru çözüp modeli “ısıtın”.");
+  "**Diller:** Türkçeyi İngilizce, Arapça ya da Çinceyle karşılaştıran grafik ve tablolar."]);
+P("Tasarım bilerek sade: siyah, beyaz ve gri. Renk yalnızca doğru/yanlış ve güven bilgisinde var. Açık/koyu tema düğmesi sağ üstte.");
+KUTU("Canlı demo önerisi (2–3 dakika)", "1) “fx fonksiyonu x^2 + 3X + 5'tir, f(4) kaçtır?” sorusunu PAL + doğrulama ile çözün: iki yol 33 bulur, yüksek güven. 2) Aynı soruyu doğrudan cevapla çözün: yanlış çıkabilir, hiçbir uyarı yok (yöntem farkı). 3) Sonuçlar sekmesinde ısı tablosunu ve güven grafiğini gösterin. 4) Diller sekmesinde İngilizce ve Çince farkını gösterin. Not: ilk soruda model belleğe yüklenirken 30–60 sn sürebilir; demodan önce bir soru çözüp modeli “ısıtın”.");
+SEKIL_EKLE(path.join(SEKIL, "web_soru.png"), "Çöz sekmesi: soru, model, dil ve yöntem seçimi", 540);
+SEKIL_EKLE(path.join(SEKIL, "web_cevap.png"), "Sonuç kartı: cevap, güven etiketi, doğrulama akışı, adımlar ve kod", 360);
 
 // =====================================================================================
 H1("10. Sınırlılıklar (bunları biz söyleyelim)");
@@ -297,7 +307,9 @@ MADDE(["Her konuyu tek kişi etiketledi; iki kişinin aynı soruda ne kadar anla
   "Ana sette yerine koyma testi uygulanamadı; güven yalnızca iki yolun uzlaşmasına dayandı. İki yol aynı yanlışta buluşursa sistem buna da yüksek güven verebiliyor (en çok zayıf modelde: Phi-3.5'te yüksek güvenin %77'si doğru).",
   "Öz-tutarlılık süre nedeniyle 600 soruda ve 3 çözümle çalıştı.",
   "Deney iki farklı bilgisayarda yapıldı; süreler yalnızca aynı bilgisayardaki modeller arasında karşılaştırılabilir.",
-  "Türkçe sorular çeviri; İngilizce karşılaştırmada veri sızıntısı ve çeviri kusuru etkisi ayrılamıyor."]);
+  "Türkçe soruların bir kısmı çeviri; dil karşılaştırmasında veri sızıntısı ve çeviri kusuru etkisi ayrılamıyor.",
+  "Arapça ve Çince çevirileri ana dili bu diller olan biri denetlemedi; Arapçada 29, Çincede 35 sözel soruda birim adları İngilizce kaldı.",
+  "Phi modelleri “yalnızca cevabı yaz” talimatına her zaman uymadı, bu yüzden doğrudan cevap yöntemindeki sonuçları diğerleriyle tam aynı koşulda değil."]);
 
 // =====================================================================================
 H1("11. Hocaların sorabileceği sorular ve kısa cevaplar");
@@ -308,10 +320,11 @@ SORU("Doğrulama doğruluğu artırmıyorsa ne işe yarıyor?", "Hangi cevaba g�
 SORU("Neden modele “cevabın doğru mu?” diye sormadınız?", "Huang ve ark. (2024) modellerin dış geri bildirim olmadan kendini güvenilir biçimde düzeltemediğini gösterdi. O yüzden kontrolü modelden bağımsız yaptık: kod çalıştırma ve iki bağımsız çözümün karşılaştırılması.");
 SORU("PAL literatürde iyiyken sizde neden kötü?", "Literatürde çok büyük modeller ve İngilizce sorular kullanıldı. Bizde güçlü küçük modeller hesabı zaten doğru yapıyor ama Türkçe soruyu koda dökerken hata yapıyor; kod hata oranı Qwen'de %11–14. Zayıf modelde ise PAL 10 puan kazandırdı. Yani PAL'ın faydası modelin gücüne bağlı.");
 SORU("Zorluk etiketleri öznel değil mi?", "Öznel bir yanı var; bu yüzden bir kılavuzla etiketledik ve model sonuçlarına bakmadık. Etiketlerin tutarlı olduğunun kanıtı: altı modelin hepsinde doğruluk Kolay'dan Zor'a düzenli düşüyor. İki kişinin uyumunu ölçmemiş olmamız sınırlılık olarak raporda.");
-SORU("Sonuçlar tesadüf olabilir mi?", "1.162 soruyla güven aralıkları dar (±2 puan civarı). Model farkları McNemar testiyle sınandı, hepsi p < 0,001. Türkçe–İngilizce farkı da her modelde anlamlı.");
-SORU("Neden sıcaklık 0?", "Her çalıştırmada aynı cevabı almak, yani deneyin tekrarlanabilir olması için. Yalnızca öz-tutarlılık farklı çözümler üretmek için 0,7 kullanıyor.");
-SORU("Aynı deneyi tekrar yapabilir miyiz?", "Evet. Kod GitHub'da, paket sürümleri sabit (requirements.lock.txt), soru seti parmak iziyle tanımlı, tohum değeri sabit, her kayıtta tüm ayarlar var. Aynı komutlar aynı sonucu verir.");
-SORU("Hangi modeli önerirsiniz?", "Doğruluk için Gemma 4 E4B + düşünce zinciri (%89,8, soru başına ~7 sn). Güven de isteniyorsa PAL + doğrulama: aynı doğruluk, ek olarak güven etiketi (~11 sn).");
+SORU("Sonuçlar tesadüf olabilir mi?", "1.162 soruyla güven aralıkları dar (±2 puan civarı). Model farkları McNemar testiyle sınandı, Türkçede hepsi p < 0,001. Türkçe–İngilizce farkı da altı modelin hepsinde anlamlı.");
+SORU("Neden sıcaklık 0?", "Rastgeleliği kaldırmak, yani deneyi olabildiğince tekrarlanabilir yapmak için. Yalnızca öz-tutarlılık farklı çözümler üretmek için 0,7 kullanıyor.");
+SORU("Aynı deneyi tekrar yapabilir miyiz?", "Evet. Kod GitHub'da, paket sürümleri sabit (requirements.lock.txt), soru seti parmak iziyle tanımlı, tohum değeri sabit, her kayıtta tüm ayarlar var. Aynı komutlar toplamda çok yakın sonuç verir: iki bilgisayarda denedik, doğruluk en fazla 2 puan değişti. Tek tek cevaplar ise farklı çıkabilir (Bölüm 8.4).");
+SORU("Hangi modeli önerirsiniz?", "Doğruluk için Gemma 4 E4B + düşünce zinciri (%89,9, soru başına yaklaşık 7 sn). Güven de isteniyorsa PAL + doğrulama: aynı doğruluk, ek olarak güven etiketi (yaklaşık 11 sn).");
+SORU("Neden Arapça ve Çince?", "Türkçedeki kaybın yalnızca “İngilizce değil” diye mi olduğunu görmek için. İkisi de Latin dışı yazı kullanıyor. Sonuç: İngilizce dışındaki dillerin etkisi aynı değil; Çince Türkçeden belirgin iyi, Arapça modele göre değişiyor.");
 SORU("İngilizce neden daha iyi?", "Modeller çoğunlukla İngilizce veriyle eğitiliyor. Ama bir kısmı da soruların aslının İngilizce olmasından (eğitimde görülmüş olabilir) ve Türkçe çeviri kusurlarından gelebilir. Fark matematik gösteriminin baskın olduğu denklem/fonksiyonda küçük, dilin ağır olduğu sözel ve sayılarda büyük.");
 
 // =====================================================================================
@@ -320,9 +333,9 @@ TABLO(["Bölüm", "Kim? (öneri)", "Süre", "Ana mesaj"], [
   ["Giriş ve problem", "", "1,5 dk", "Modeller yanlışı da emin söylüyor; iki araştırma sorumuz"],
   ["Yöntemler ve doğrulama", "", "3 dk", "Beş yöntem; cevabı modele sormadan kontrol"],
   ["Veri ve etiketleme", "", "2 dk", "2.135 aday → 1.162 soru; elle zorluk; iş bölümü"],
-  ["Modeller ve deney", "", "2 dk", "6 yerel model, 31.488 çözüm, iki bilgisayar, sorunlar"],
+  ["Modeller ve deney", "", "2 dk", "6 yerel model, Türkçede 31.488 çözüm, iki bilgisayar, sorunlar"],
   ["Sonuçlar", "", "4 dk", "Gemma en iyi; adım adım düşünmek şart; doğrulama %93–98"],
-  ["Türkçe ↔ İngilizce", "", "1,5 dk", "İngilizce daha iyi, fark zayıf modellerde büyük"],
+  ["Dil deneyi", "", "1,5 dk", "İngilizce en iyi, Çince arada, Arapça modele bağlı; sıralama aynı"],
   ["Demo", "", "2 dk", "Aynı soru: PAL + doğrulama vs doğrudan cevap"],
   ["Sonuç ve öneriler", "", "1 dk", "Sınırlılıklar, sonraki adımlar"],
 ], [2.2, 1.4, 0.9, 3.5]);

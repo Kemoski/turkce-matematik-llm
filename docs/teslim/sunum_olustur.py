@@ -4,10 +4,15 @@ Bölüm sunum şablonuna (sablon.pptx) göre ana deney sunumu.
     uv run --no-project --with python-pptx --with defusedxml --with lxml python docs/teslim/sunum_olustur.py \
         <sablon.pptx> <cikti.pptx> <pptx_beceri_klasoru>
 
+Şablon yoksa daha önce üretilmiş sunumun içeriği yenilenir (kapak, içindekiler ve şablon öğeleri korunur):
+    ... python docs/teslim/sunum_olustur.py --guncelle <eski_sunum.pptx> <cikti.pptx>
+
 Şablon slaytları (kapak, içindekiler, bölüm slaytları, teşekkür) çoğaltılır; grafikler PowerPoint'in kendi
 grafikleridir (düzenlenebilir), veriler results/ana/analiz CSV dosyalarından okunur.
 """
+import copy
 import csv
+import re
 import shutil
 import subprocess
 import sys
@@ -44,7 +49,7 @@ YONTEMLER = [("zero_shot", "Doğrudan cevap"), ("cot", "Düşünce zinciri"), ("
 
 # Şablon slaytı → kaç kez kullanılacak (sırayla): 1 kapak, 2 içindekiler, 3 giriş, 4 kaynak, 5 yöntem,
 # 6 sonuçlar, 7 sonuçlar ve öneriler, 8 kaynaklar, 9 teşekkür
-KULLANIM = {1: 1, 2: 1, 3: 1, 4: 2, 5: 6, 6: 8, 7: 3, 8: 1, 9: 1}
+KULLANIM = {1: 1, 2: 1, 3: 1, 4: 2, 5: 6, 6: 9, 7: 3, 8: 1, 9: 1}
 TOPLAM = sum(KULLANIM.values())
 
 
@@ -216,8 +221,8 @@ def grafik_bicim(ch, boyut=12, legend=True, eksen_max=None, eksen_min=None):
     ca.has_major_gridlines = False
 
 
-def oku(ad):
-    with open(ANALIZ / ad, encoding="utf-8-sig") as f:
+def oku(ad, klasor=ANALIZ):
+    with open(klasor / ad, encoding="utf-8-sig") as f:
         return list(csv.DictReader(f))
 
 
@@ -226,18 +231,30 @@ OZET = {(r["model"], r["yontem"]): r for r in oku("ozet.csv")}
 GUVEN = {(r["model"], r["yontem"], r["guven"]): r for r in oku("guven_gruplari.csv")}
 ZOR = {(r["model"], r["yontem"]): r for r in oku("kirilim_zorluk.csv")}
 KONU = {(r["model"], r["yontem"]): r for r in oku("kirilim_tur.csv")}
+DILLER = [("ana", "Türkçe", "2A78D6"), ("ana_en", "İngilizce", "EB6834"), ("ana_ar", "Arapça", "1BAF7A"), ("ana_zh", "Çince", "4A3AA7")]
+DIL = {(k, r["model"]): float(r["dogruluk"]) for k, _, _ in DILLER
+       for r in oku("ozet.csv", KOK / "results" / k / "analiz") if r["yontem"] == "cot"}
 
 
 def d(m, y, alan="dogruluk"):
     return float(OZET[(m, y)][alan])
 
 
+def dogru(m, y):
+    """Doğru cevap sayısı (yuvarlanmamış farklar için)."""
+    return int(OZET[(m, y)]["dogru"])
+
+
 # ---------------------------------------------------------------- slaytlar
+def sayfa_no(slayt):
+    return next((s for s in slayt.shapes if s.has_text_frame and re.fullmatch(r"\s*\d+\s*/\s*\d+\s*", s.text_frame.text)), None)
+
+
 def ortak(slayt, no, baslik=None, cizim=True):
     """Başlık, sayfa numarası, alt bilgi; istenirse sağdaki şablon çizimini kaldırır."""
     if baslik:
         metin_koy(slayt.shapes.title, baslik)
-    sayfa = next((s for s in slayt.shapes if s.has_text_frame and "/9" in s.text_frame.text), None)
+    sayfa = sayfa_no(slayt)
     if sayfa:
         metin_koy(sayfa, f"{no}/{TOPLAM}")
     alt = bul(slayt, "Adınız ve Soyadınız")
@@ -266,7 +283,7 @@ def kapak(s):
             p.runs[0].text = yeni
             for r in p.runs[1:]:
                 r._r.getparent().remove(r._r)
-    metin_koy(bul(s, "Konya"), "Konya – Kasım 2026")
+    metin_koy(bul(s, "Konya"), "Konya – Aralık 2026")
     notlar(s, "Kendimizi tanıtıp projenin adını söyleyelim: yerel çalışan küçük dil modelleriyle Türkçe matematik sorusu çözen ve cevabın doğruluğunu denetleyen bir sistem.")
 
 
@@ -431,11 +448,12 @@ def dogrulama_katmani(s, no):
 
 def deney_duzeni(s, no):
     ortak(s, no, "Materyal ve Yöntem: Deney Düzeni", cizim=False)
-    for i, (sayi, et) in enumerate([("6", "model"), ("5", "yöntem"), ("1,162", "soru"), ("31,488", "çözüm")]):
+    for i, (sayi, et) in enumerate([("6", "model"), ("5", "yöntem"), ("1,162", "soru"), ("31,488", "Türkçe çözüm")]):
         sayi_karti(s, 0.6 + i * 3.1, 1.65, 2.85, 1.6, sayi, et, koyu=i == 3)
     kutu(s, 0.6, 3.6, 6.0, 3.2, [
         ("Düzen", {"boyut": 18, "kalin": True, "renk": LACI, "madde": False}),
         "Öz-tutarlılık her hücreden 50 soruda (600 soru)",
+        "Dil deneyi: aynı sorular İngilizce, Arapça ve Çince; dört dilde toplam 115,152 çözüm",
         "Deney iki bilgisayarda, parçalara bölünerek gece çalıştırıldı; kesilince kaldığı yerden devam eder",
         "Ölçütler: doğruluk ve %95 Wilson güven aralığı, ECE, McNemar testi",
     ], boyut=15, madde=True, aralik=8)
@@ -445,7 +463,7 @@ def deney_duzeni(s, no):
         ("Uzun çalışmalarda Ollama’nın model süreci bozuldu: phi4-mini’de PAL yanıtlarının %96’sı boş geldi.", {"boyut": 15, "aralik": 8}),
         ("Çözüm: şüpheli yanıtta model yeniden yüklenip istek tekrarlanıyor; etkilenen çözümler yeniden yapıldı.", {"boyut": 15}),
     ])
-    notlar(s, "Toplam 31.488 çözüm yaptık. Phi modellerinde gördüğümüz boş ve döngüye giren yanıtların modelden değil çalışma ortamından kaynaklandığını, Ollama yeniden başlatılınca aynı soruların düzgün çözülmesinden anladık.")
+    notlar(s, "Türkçede 31.488, dört dilde toplam 115.152 çözüm yaptık. Arapça ve Çince sorular İngilizceden Gemma ile çevrildi; çeviriler yazılım araçları ve bir yapay zekâ asistanıyla denetlendi. Phi modellerinde gördüğümüz boş ve döngüye giren yanıtların modelden değil çalışma ortamından kaynaklandığını, Ollama yeniden başlatılınca aynı soruların düzgün çözülmesinden anladık.")
 
 
 def genel_dogruluk(s, no):
@@ -466,7 +484,7 @@ def genel_dogruluk(s, no):
     ch.value_axis.axis_title.text_frame.paragraphs[0].runs[0].font.size = Pt(12)
     kart(s, 9.8, 1.6, 3.0, 5.2, LACI)
     kutu(s, 10.0, 1.75, 2.6, 5.0, [
-        ("%89.8", {"boyut": 36, "kalin": True, "renk": SARI, "font": BASLIK_FONT, "aralik": 0}),
+        ("%89.9", {"boyut": 36, "kalin": True, "renk": SARI, "font": BASLIK_FONT, "aralik": 0}),
         ("Gemma 4 E4B + düşünce zinciri: en yüksek doğruluk", {"boyut": 15, "renk": "FFFFFF", "aralik": 16}),
         ("%13–21", {"boyut": 28, "kalin": True, "renk": SARI, "font": BASLIK_FONT, "aralik": 0}),
         ("Doğrudan cevap: akıl yürütme yazmadan modeller çoğunlukla tahmin ediyor", {"boyut": 15, "renk": "FFFFFF"}),
@@ -493,10 +511,10 @@ def model_karsilastirma(s, no):
     ser.data_labels.font.size = Pt(13)
     ser.data_labels.font.color.rgb = rgb(MUREKKEP)
     for i, (sayi, et) in enumerate([("214", "soruyu altı modelin hepsi doğru çözdü"),
-                                    ("49", "soruyu hiçbir model çözemedi"),
+                                    ("48", "soruyu hiçbir model çözemedi"),
                                     ("p < 0.001", "15 model çiftinin hepsinde fark anlamlı (McNemar)")]):
         sayi_karti(s, 8.5, 1.6 + i * 1.78, 4.3, 1.6, sayi, et, koyu=i != 1)
-    notlar(s, "En yakın iki model Qwen 4B ve 9B arasında bile fark anlamlı (p = 0.0001). Hiçbir modelin çözemediği sorular cevap anahtarı hatası için ayrıca incelendi; incelenenlerde anahtar doğruydu.")
+    notlar(s, "Doğrulukları en yakın iki model Gemma ve Qwen 9B arasındaki 4.6 puanlık fark da anlamlı. Hiçbir modelin çözemediği sorular cevap anahtarı hatası için ayrıca incelendi; incelenenlerde anahtar doğruydu.")
 
 
 def zorluk_konu(s, no):
@@ -555,7 +573,7 @@ def pal_fark(s, no):
     ortak(s, no, "Sonuçlar: Programla Çözmenin Etkisi", cizim=False)
     cd = CategoryChartData()
     cd.categories = [ad for _, ad in MODELLER]
-    farklar = [round(d(m, "pal") - d(m, "cot"), 1) for m, _ in MODELLER]
+    farklar = [round((dogru(m, "pal") - dogru(m, "cot")) / 1162 * 100, 1) for m, _ in MODELLER]  # yuvarlanmamış farktan
     cd.add_series("PAL − düşünce zinciri (puan)", farklar)
     ch = s.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(0.5), Inches(1.5), Inches(8.4), Inches(5.4), cd).chart
     grafik_bicim(ch, legend=False, eksen_max=15, eksen_min=-15)
@@ -585,7 +603,7 @@ def pal_fark(s, no):
         ("Bizde: güçlü modellerde 5–11 puan kayıp, en zayıf modelde 10 puan kazanç.", {"boyut": 15, "renk": SARI, "kalin": True, "aralik": 14}),
         ("Hesabı zaten doğru yapan model, soruyu koda dökerken hata yapıyor.", {"boyut": 15, "renk": "FFFFFF"}),
     ])
-    notlar(s, "PAL kodlarının hata oranı Gemma'da yüzde 2.6, Qwen modellerinde yüzde 11-14, Phi modellerinde yüzde 22-28. Kod modeli Qwen2.5-Coder'da PAL düşünce zincirini 2.6 puan geçiyor.")
+    notlar(s, "PAL kodlarının hata oranı Gemma'da yüzde 2.6, Qwen modellerinde yüzde 11-14, Phi modellerinde yüzde 22-28. Kod modeli Qwen2.5-Coder'da PAL düşünce zincirini 2.7 puan geçiyor.")
 
 
 def oz_tutarlilik(s, no):
@@ -631,6 +649,47 @@ def dogrulama_etkisi(s, no):
     notlar(s, "İkinci araştırma sorusunun cevabı evet. Örneğin Qwen 9B'de yüksek güvenli 803 cevabın yüzde 97.9'u doğru. Yüksek güven grubu Gemma'da soruların yüzde 84'ünü kapsıyor. Kalibrasyonda öz-tutarlılık daha iyi: ECE 0.05-0.07.")
 
 
+def dil_etkisi(s, no):
+    ortak(s, no, "Sonuçlar: Soru Dilinin Etkisi", cizim=False)
+    cd = CategoryChartData()
+    cd.categories = [ad for _, ad in MODELLER]
+    for k, ad, _ in DILLER:
+        cd.add_series(ad, [DIL[(k, m)] for m, _ in MODELLER])
+    ch = s.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(0.5), Inches(1.5), Inches(8.6), Inches(5.0), cd).chart
+    grafik_bicim(ch, eksen_max=100, eksen_min=0)
+    ch.plots[0].gap_width = 45
+    ch.plots[0].overlap = -5
+    for ser, (_, _, renk) in zip(ch.series, DILLER):
+        ser.format.fill.solid()
+        ser.format.fill.fore_color.rgb = rgb(renk)
+        ser.data_labels.show_value = True
+        ser.data_labels.number_format = "0"
+        ser.data_labels.number_format_is_linked = False
+        ser.data_labels.position = XL_LABEL_POSITION.OUTSIDE_END
+        ser.data_labels.font.size = Pt(10)
+        ser.data_labels.font.color.rgb = rgb(MUREKKEP)
+    ch.value_axis.has_title = True
+    ch.value_axis.axis_title.text_frame.text = "Düşünce zinciri doğruluğu (%)"
+    ch.value_axis.axis_title.text_frame.paragraphs[0].runs[0].font.size = Pt(12)
+    kart(s, 9.4, 1.6, 3.4, 5.25, LACI)
+    en = [DIL[("ana_en", m)] - DIL[("ana", m)] for m, _ in MODELLER]
+    kutu(s, 9.6, 1.7, 3.0, 5.05, [
+        (f"+{min(en):.0f} ile +{max(en):.0f}", {"boyut": 26, "kalin": True, "renk": SARI, "font": BASLIK_FONT, "aralik": 0}),
+        ("puan: İngilizcenin Türkçeye üstünlüğü, altı modelin hepsinde", {"boyut": 14, "renk": "FFFFFF", "aralik": 10}),
+        ("Çince", {"boyut": 16, "kalin": True, "renk": SARI, "aralik": 0}),
+        ("Beş modelde Türkçeden iyi, hepsinde İngilizceden geride", {"boyut": 14, "renk": "FFFFFF", "aralik": 10}),
+        ("Arapça", {"boyut": 16, "kalin": True, "renk": SARI, "aralik": 0}),
+        ("Modele bağlı: −9 ile +13 puan", {"boyut": 14, "renk": "FFFFFF", "aralik": 10}),
+        ("Sıralama", {"boyut": 16, "kalin": True, "renk": SARI, "aralik": 0}),
+        ("Modellerin sırası dört dilde de aynı", {"boyut": 14, "renk": "FFFFFF"}),
+    ])
+    kutu(s, 0.6, 6.5, 8.5, 0.4, "Aynı 1,162 soru. İngilizce metinler özgün, Arapça ve Çince çeviridir; dil farkı çeviri etkisini de içerir.", boyut=12, renk=GRI)
+    notlar(s, "Fark en çok zayıf modellerde ve sözel ile sayılar sorularında. İngilizcenin üstünlüğünün bir kısmı, modellerin bu soruların "
+              "İngilizce asıllarını eğitimde görmüş olmasından da gelebilir. Qwen 4B Arapçada hesabı yapmadan kısa yanıt verdiği için 8.6 puan kaybetti. "
+              "Doğrulama katmanı dört dilde de çalışıyor: yüksek güvenli cevaplar Phi-3.5 dışındaki beş modelde yüzde 92-99 doğru. "
+              "Aynı deney iki bilgisayarda tekrarlanınca doğruluk en fazla 2 puan değişti.")
+
+
 def literatur(s, no):
     ortak(s, no, "Tartışma: Literatürle Karşılaştırma", cizim=False)
     tablo(s, 0.6, 1.65, 12.1, [
@@ -639,36 +698,41 @@ def literatur(s, no):
         ["Öz-tutarlılık", "40 yolla +17.9 puan (Wang ve ark., 2023)", "3 yolla +0.7 ile +4.5", "Aynı yönde ama küçük"],
         ["PAL", "PaLM 540B düşünce zincirini 15 puan geçti (Gao ve ark., 2023)", "Güçlü modelde −5/−11, zayıfta +3/+10", "Kazanç yalnızca hesap hatası yapan modelde"],
         ["Dış doğrulama", "Öz-düzeltme güvenilmez (Huang ve ark., 2024)", "Yüksek güvende %93–98 doğru", "Bağımsız kontrol işe yarıyor"],
-    ], [2.0, 4.1, 3.0, 3.0], satir_h=0.95, boyut=14)
+        ["Soru dili", "Az temsil edilen dillerde doğruluk düşer (Shi ve ark., 2023)", "İngilizce Türkçeden +4 ile +35 puan iyi", "Aynı yönde, fark zayıf modellerde büyük"],
+    ], [2.0, 4.1, 3.0, 3.0], satir_h=0.84, boyut=14)
     notlar(s, "Sayılar farklı modeller, diller ve veri kümeleriyle elde edildiği için doğrudan değil, etkinin yönü ve büyüklüğü bakımından karşılaştırıyoruz.")
 
 
 def arayuz(s, no):
     ortak(s, no, "Uygulama: Web Arayüzü", cizim=False)
-    s.shapes.add_picture(str(SEKIL / "sekil_ui_pal_dogrulama.png"), Inches(0.6), Inches(1.55), height=Inches(5.3))
-    kutu(s, 9.6, 1.7, 3.2, 5.0, [
-        ("Kullanıcı ne görüyor?", {"boyut": 18, "kalin": True, "renk": LACI, "madde": False}),
-        "Cevap ve güven etiketi",
-        "Adım adım çözüm",
-        "Çalıştırılan Python kodu ve ara değerler",
+    s.shapes.add_picture(str(SEKIL / "web_soru.png"), Inches(0.6), Inches(1.55), width=Inches(5.7))
+    kart_resmi = s.shapes.add_picture(str(SEKIL / "web_cevap.png"), Inches(6.6), Inches(1.55), width=Inches(6.2))
+    tam = kart_resmi.height
+    kart_resmi.height = Inches(5.3)  # kartın üst kısmı: cevap, güven, doğrulama akışı ve ilk adımlar
+    kart_resmi.crop_bottom = 1 - kart_resmi.height / tam
+    kutu(s, 0.6, 5.2, 5.8, 1.7, [
+        "Model, dil (TR/EN/AR/ZH) ve yöntem seçimi",
+        "Cevap, güven etiketi ve doğrulama akışı; altında adımlar ve kod",
         "Düşük güvende “Emin değilim” uyarısı",
-    ], boyut=16, madde=True, aralik=10)
+        "Dört sekme: Çöz, Karşılaştır, Sonuçlar, Diller",
+    ], boyut=14, madde=True, aralik=4)
     notlar(s, "Örnek: gayriresmi yazılmış bir fonksiyon sorusu Qwen 4B ve pal_dogrulama ile çözülüyor; iki yol 33 bulduğu için güven yüksek.")
 
 
 def sonuclar(s, no):
     ortak(s, no, "Sonuçlar")
-    maddeler = [("%89.8", "En iyi kombinasyon: Gemma 4 E4B + düşünce zinciri"),
+    maddeler = [("%89.9", "En iyi kombinasyon: Gemma 4 E4B + düşünce zinciri"),
                 ("6 / 6", "Düşünce zinciri altı modelin hepsinde doğrudan cevaptan iyi"),
                 ("±", "PAL’ın faydası modele bağlı: güçlüde kayıp, zayıfta kazanç"),
                 ("%93–98", "Yüksek güven etiketli cevapların doğruluğu"),
+                ("4 dil", "İngilizce altı modelde de Türkçeden iyi; model sıralaması dört dilde aynı"),
                 ("K > O > Z", "Elle konan zorluk etiketleri tutarlı")]
     for i, (sayi, ac) in enumerate(maddeler):
-        y = 1.6 + i * 1.05
-        kart(s, 0.6, y, 2.1, 0.88, LACI)
-        kutu(s, 0.6, y, 2.1, 0.88, [(sayi, {"boyut": 20, "kalin": True})], renk=SARI, font=BASLIK_FONT, hiza=PP_ALIGN.CENTER,
+        y = 1.55 + i * 0.89
+        kart(s, 0.6, y, 2.1, 0.76, LACI)
+        kutu(s, 0.6, y, 2.1, 0.76, [(sayi, {"boyut": 20, "kalin": True})], renk=SARI, font=BASLIK_FONT, hiza=PP_ALIGN.CENTER,
              dikey=MSO_ANCHOR.MIDDLE)
-        kutu(s, 2.95, y, 6.6, 0.88, ac, boyut=17, dikey=MSO_ANCHOR.MIDDLE)
+        kutu(s, 2.95, y, 6.6, 0.76, ac, boyut=17, dikey=MSO_ANCHOR.MIDDLE)
     notlar(s, "Birinci araştırma sorusunun cevabı Gemma 4 E4B ve düşünce zinciri; ikinci sorunun cevabı evet, doğrulama katmanı güvenilir cevapları ayırabiliyor.")
 
 
@@ -678,14 +742,15 @@ def oneriler(s, no):
         ("Sınırlılıklar", ["Her konuyu tek kişi etiketledi; etiketleyiciler arası uyum ölçülemedi",
                            "Ana sette yerine koyma testi uygulanamadı; güven yalnızca uzlaşmaya dayandı",
                            "Öz-tutarlılık 600 soruda ve 3 yolla çalıştı",
-                           "Süreler iki farklı bilgisayarda ölçüldü"]),
+                           "İki bilgisayar arasında doğruluk 2 puana kadar değişebiliyor",
+                           "Arapça ve Çince çevirileri ana dili bu diller olan biri denetlemedi"]),
         ("Öneriler", ["Aynı 30’ar soruyu iki kişinin etiketleyip Cohen kappa ile uyumu ölçmek",
                       "Düşünce zincirini bir modelle, PAL’ı başka modelle çalıştıran çapraz doğrulama",
                       "Matematiğe özel modelleri (MiMo-7B-RL) daha uzun yanıt sınırıyla denemek",
                       "Fotoğraftan soru okuma ve İngilizceye çevirerek çözmenin etkisi"])]):
         x = 0.6 + i * 6.15
-        kart(s, x, 1.65, 5.9, 3.9, ACIK if i == 0 else LACI)
-        kutu(s, x + 0.25, 1.85, 5.4, 3.6, [(baslik, {"boyut": 20, "kalin": True, "renk": LACI if i == 0 else SARI,
+        kart(s, x, 1.65, 5.9, 4.9, ACIK if i == 0 else LACI)
+        kutu(s, x + 0.25, 1.85, 5.4, 4.6, [(baslik, {"boyut": 20, "kalin": True, "renk": LACI if i == 0 else SARI,
                                                      "madde": False, "aralik": 10})] + maddeler,
              boyut=16, madde=True, aralik=10, renk=MUREKKEP if i == 0 else "FFFFFF")
     notlar(s, "Sınırlılıkları açıkça belirtiyoruz; önerilerin ilki raporda da belirtilen etiketleyici uyumu ölçümü.")
@@ -702,15 +767,16 @@ def kaynaklar(s, no):
         "Kadavath, S. ve ark., 2022, Language models (mostly) know what they know, arXiv:2207.05221.",
         "Kojima, T. ve ark., 2022, Large language models are zero-shot reasoners, NeurIPS 2022, 22199-22213.",
         "Saxton, D. ve ark., 2019, Analysing mathematical reasoning abilities of neural models, ICLR 2019.",
+        "Shi, F. ve ark., 2023, Language models are multilingual chain-of-thought reasoners, ICLR 2023.",
         "Wang, X. ve ark., 2023, Self-consistency improves chain of thought reasoning in language models, ICLR 2023.",
         "Wei, J. ve ark., 2022, Chain-of-thought prompting elicits reasoning in large language models, NeurIPS 2022.",
         "Weng, Y. ve ark., 2023, Large language models are better reasoners with self-verification, Findings of EMNLP 2023.",
-    ], boyut=13, aralik=5)
+    ], boyut=13, aralik=4)
     notlar(s, "Tam kaynakça proje raporundadır.")
 
 
 def tesekkur(s, no):
-    sayfa = next((x for x in s.shapes if x.has_text_frame and "/9" in x.text_frame.text), None)
+    sayfa = sayfa_no(s)
     if sayfa:
         metin_koy(sayfa, f"{no}/{TOPLAM}")
     alt = bul(s, "Adınız ve Soyadınız")
@@ -725,10 +791,53 @@ def tesekkur(s, no):
 
 SIRA = [kapak, icindekiler, giris, kaynak_yontem, kaynak_dogrulama, modeller, havuz_akis, havuz_tablo, yontemler_slayt,
         dogrulama_katmani, deney_duzeni, genel_dogruluk, model_karsilastirma, zorluk_konu, konu, pal_fark, oz_tutarlilik,
-        dogrulama_etkisi, literatur, arayuz, sonuclar, oneriler, kaynaklar, tesekkur]
+        dogrulama_etkisi, dil_etkisi, literatur, arayuz, sonuclar, oneriler, kaynaklar, tesekkur]
+
+
+EKLENEN = re.compile(r"(TextBox|Rounded Rectangle|Table|Chart|Picture|Right Arrow|Oval) \d+")
+
+
+def guncelle(eski: Path, cikti: Path):
+    """Daha önce bu betikle üretilmiş sunumu yeniler: betiğin eklediği öğeler silinip güncel verilerle yeniden çizilir."""
+    pr = Presentation(str(eski))
+    if len(pr.slides) == TOPLAM - 1:  # dil slaytı olmayan eski sürüm: doğrulama slaytının şablon öğeleri kopyalanır
+        sira = SIRA.index(dil_etkisi)
+        ornek = pr.slides[sira - 1]
+        yeni = pr.slides.add_slide(ornek.slide_layout)
+        for s in list(yeni.shapes):
+            sil(s)
+        for s in ornek.shapes:
+            if not EKLENEN.fullmatch(s.name):
+                yeni.shapes._spTree.append(copy.deepcopy(s._element))
+        arka = ornek._element.cSld.find(qn("p:bg"))
+        if arka is not None:
+            yeni._element.cSld.insert(0, copy.deepcopy(arka))
+        liste = pr.slides._sldIdLst
+        oge = liste[-1]
+        liste.remove(oge)
+        liste.insert(sira, oge)
+    assert len(pr.slides) == TOPLAM, len(pr.slides)
+    for no, (slayt, fonk) in enumerate(zip(pr.slides, SIRA), 1):
+        if fonk is kapak:
+            tarih = bul(slayt, "Konya")
+            metin_koy(tarih, "Konya – Aralık 2026")
+            continue
+        if fonk is tesekkur:
+            metin_koy(sayfa_no(slayt), f"{no}/{TOPLAM}")
+            continue
+        for s in list(slayt.shapes):
+            if EKLENEN.fullmatch(s.name):
+                if s.has_chart:
+                    slayt.part.drop_rel(s._element.graphic.graphicData.chart.rId)
+                sil(s)
+        fonk(slayt, no)
+    pr.save(str(cikti))
+    print("yazıldı:", cikti, "| slayt:", TOPLAM)
 
 
 def main():
+    if sys.argv[1] == "--guncelle":
+        return guncelle(Path(sys.argv[2]), Path(sys.argv[3]))
     sablon, cikti, beceri = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
     assert len(SIRA) == TOPLAM, (len(SIRA), TOPLAM)
     cogalt(sablon, cikti, beceri)

@@ -1,0 +1,7 @@
+﻿model,yontem,n,ort_guven_skoru,dogruluk,ece
+gemma4:e4b,pal_dogrulama,1162,0.891,0.908,0.071
+phi3.5:3.8b-mini-instruct-q4_K_M,pal_dogrulama,1162,0.553,0.474,0.234
+phi4-mini:latest,pal_dogrulama,1162,0.636,0.639,0.202
+qwen2.5-coder:7b,pal_dogrulama,1162,0.715,0.777,0.15
+qwen3.5:4b,pal_dogrulama,1162,0.825,0.873,0.107
+qwen3.5:9b,pal_dogrulama,1162,0.876,0.901,0.061

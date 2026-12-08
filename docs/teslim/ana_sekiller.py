@@ -162,6 +162,76 @@ def sekil_kac_model(df):
     return say
 
 
+DILLER = {"tr": ("Türkçe", "#2a78d6"), "en": ("İngilizce", "#eb6834"), "ar": ("Arapça", "#1baf7a"), "zh": ("Çince", "#4a3aa7")}
+
+
+def dil_verisi():
+    """Dil → düşünce zinciri kayıtları (results/ana, ana_en, ana_ar, ana_zh; deneyi olmayan dil atlanır)."""
+    v = {}
+    for dil in DILLER:
+        yol = KOK / "results" / ("ana" if dil == "tr" else f"ana_{dil}")
+        if yol.exists():
+            d = yukle(yol)
+            v[dil] = d[(d.yontem == "cot") & d.model.isin(MODELLER)]
+    return v
+
+
+def sekil_dil(v):
+    """Her model için dört dilde düşünce zinciri doğruluğu; deneyi yapılmamış dil boş bırakılır."""
+    fig, ax = plt.subplots(figsize=(7.8, 3.6))
+    gen = 0.21
+    orta = (len(DILLER) - 1) / 2
+    x = np.arange(len(MODELLER))
+    for j, (dil, (ad, renk)) in enumerate(DILLER.items()):
+        if dil not in v:
+            continue
+        for i, m in enumerate(MODELLER):
+            g = v[dil][v[dil].model == m]
+            if not len(g):
+                ax.text(x[i] + (j - orta) * gen, 2, "—", ha="center", fontsize=8, color=IKINCIL)
+                continue
+            p = g.dogru_mu.mean() * 100
+            a, u = wilson(int(g.dogru_mu.sum()), len(g))
+            ax.bar(x[i] + (j - orta) * gen, p, gen * 0.9, color=renk, label=ad if i == 0 else None,
+                   yerr=[[p - a * 100], [u * 100 - p]], error_kw={"elinewidth": 0.6, "capsize": 1.5, "ecolor": IKINCIL})
+            ax.text(x[i] + (j - orta) * gen, p + 2.5, f"{p:.0f}", ha="center", fontsize=6, color=MUREKKEP)
+    ax.set_xticks(x, list(MODELLER.values()), fontsize=8)
+    ax.set_ylabel("Düşünce zinciri doğruluğu (%)")
+    ax.set_ylim(0, 108)
+    ax.legend(ncol=4, loc="upper center", bbox_to_anchor=(0.5, 1.12), fontsize=8)
+    kaydet(fig, "ana_dil.png")
+
+
+def sekil_dil_konu(v):
+    """Konuya göre doğruluk farkı (hedef dil − Türkçe, puan), aynı sorular; diller yan yana, model adları yalnızca ilk panelde."""
+    paneller = [d for d in ("en", "ar", "zh") if d in v]
+    fig, eksenler = plt.subplots(1, len(paneller), figsize=(2.7 * len(paneller) + 1.0, 3.1), squeeze=False, sharey=True)
+    cmap = matplotlib.colors.LinearSegmentedColormap.from_list("fark", ["#c0392b", "#f6d5cf", "#fcfcfb", "#cfe1f7", "#0d366b"])
+    for ax, dil in zip(eksenler[0], paneller):
+        modeller = list(MODELLER)
+        tablo = np.full((len(modeller), len(KONULAR)), np.nan)
+        for i, m in enumerate(modeller):
+            for j, k in enumerate(KONULAR):
+                tr = v["tr"][(v["tr"].model == m) & (v["tr"].tur == k)].set_index("id").dogru_mu
+                hd = v[dil][(v[dil].model == m) & (v[dil].tur == k)].set_index("id").dogru_mu
+                ortak = tr.index.intersection(hd.index)
+                tablo[i, j] = (hd[ortak].mean() - tr[ortak].mean()) * 100
+        ax.imshow(tablo, cmap=cmap, vmin=-60, vmax=60, aspect="auto")
+        ax.grid(False)
+        for i in range(tablo.shape[0]):
+            for j in range(tablo.shape[1]):
+                ax.text(j, i, f"{tablo[i, j]:+.0f}", ha="center", va="center", fontsize=8.5,
+                        color="white" if abs(tablo[i, j]) >= 38 else MUREKKEP)
+        ax.set_xticks(range(len(KONULAR)), list(KONULAR.values()), fontsize=7.5)
+        ax.set_yticks(range(len(modeller)), [MODELLER[m] for m in modeller], fontsize=8)
+        ax.set_title(f"{DILLER[dil][0]} − Türkçe", fontsize=9, color=MUREKKEP)
+        ax.tick_params(length=0)
+        for s in ax.spines.values():
+            s.set_visible(False)
+    fig.tight_layout()
+    kaydet(fig, "ana_dil_konu.png")
+
+
 def soru_tablosu(df, yol: Path):
     """Her soru için her modelin (ve yöntemin) doğru/yanlış sonucu: okunaklı Excel."""
     from openpyxl.styles import Alignment, Font, PatternFill
@@ -219,6 +289,9 @@ def main():
     sekil_guven(df)
     sekil_pal_fark(df)
     print("kaç model çözdü:", sekil_kac_model(df).to_dict())
+    v = dil_verisi()
+    sekil_dil(v)
+    sekil_dil_konu(v)
     if len(sys.argv) > 1:
         soru_tablosu(df, Path(sys.argv[1]))
 

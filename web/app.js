@@ -378,6 +378,7 @@ async function sonuclariYukle() {
   try {
     const v = await api(`/api/sonuclar?klasor=${encodeURIComponent(klasor)}`);
     dur();
+    if (klasor !== $("#s-klasor").value) return;  // bu arada başka deney seçildi: eski yanıtı gösterme
     const enIyi = [...v.ozet].sort((a, b) => b.dogruluk - a.dogruluk)[0];
     let h = `<div class="istatistikler">
       <div class="kart istatistik giris" style="--i:0"><b data-say="${v.kayit}">${v.kayit}</b><span>çözüm kaydı</span></div>
@@ -411,13 +412,14 @@ async function sonuclariYukle() {
     }
   } catch (e) {
     dur();
+    if (klasor !== $("#s-klasor").value) return;
     kap.innerHTML = `<div class="kart giris"><p class="soluk">${kacis(e.message)}</p></div>`;
   }
 }
 
 async function klasorleriYukle() {
   const klasorler = await api("/api/sonuclar/klasorler");
-  const ad = (k) => ({ results: "Pilot deney", ana: "Ana deney · Türkçe", ana_en: "Ana deney · İngilizce", v2: "Zorluk deneyi (v2)" }[k.ad] || k.ad);
+  const ad = (k) => ({ results: "Pilot deney", ana: "Ana deney · Türkçe", ana_en: "Ana deney · İngilizce", ana_ar: "Ana deney · Arapça", ana_zh: "Ana deney · Çince", v2: "Zorluk deneyi (v2)" }[k.ad] || k.ad);
   $("#s-klasor").innerHTML = klasorler.map((k) => `<option value="${kacis(k.ad)}">${kacis(ad(k))}</option>`).join("");
   if (!klasorler.length) { $("#s-icerik").innerHTML = `<div class="kart soluk">Henüz deney sonucu yok.</div>`; return; }
   if (klasorler.some((k) => k.ad === "ana")) $("#s-klasor").value = "ana";  // asıl deney varsayılan
@@ -461,6 +463,7 @@ async function dilYukle() {
     const v = await api(`/api/dil-karsilastirma?dil=${hedef}`);
     const k = DIL_KISA[hedef];
     dur();
+    if (hedef !== durum.dilHedef) return;  // bu arada başka dil seçildi: eski yanıtı gösterme
     durum.dilVerisi = v;
     const cot = v.ozet.filter((r) => r.yontem === "cot");
     const ort = (a) => a.reduce((t, x) => t + x, 0) / Math.max(1, a.length);
@@ -486,6 +489,7 @@ async function dilYukle() {
     $("#d-yontem").addEventListener("change", (e) => { $("#d-cubuk").innerHTML = dilCubuklari(e.target.value); cubuklariBuyut($("#d-cubuk")); });
   } catch (e) {
     dur();
+    if (hedef !== durum.dilHedef) return;
     kap.innerHTML = `<div class="kart giris"><p class="soluk">${kacis(e.message)}. ${adi} deney (results/ana_${hedef}) tamamlanınca burada görünür.</p></div>`;
   }
 }

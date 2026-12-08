@@ -198,6 +198,25 @@ def test_iki_turlu_okunan_ayrac_iki_yonde_dogru_notlanir():
     assert not k["dogru_mu"]
 
 
+def test_yuzde_cevapli_soruda_oran_dogru_sayilir():
+    k = deney.kayit_olustur({"id": "gsm8k_806", "soru": "s", "dogru_cevap": 70}, "m", "cot",
+                            {"tahmin": 0.7, "ham_cikti": "\\boxed{0.7}"})
+    assert k["dogru_mu"] and k["tahmin"] == 70 and k["ayrac_duzeltme"]
+    # listede olmayan soruda ×100 eşleşmesi kabul edilmez (gsm8k_413: cevap 25 mum)
+    k = deney.kayit_olustur({"id": "gsm8k_413", "soru": "s", "dogru_cevap": 25}, "m", "cot",
+                            {"tahmin": 0.25, "ham_cikti": "\\boxed{0.25}"})
+    assert not k["dogru_mu"]
+
+
+def test_yuzde_duzeltmesi_eski_kayitlara_yuklemede_uygulanir(tmp_path):
+    from eval import analiz
+    (tmp_path / "a.jsonl").write_text(json.dumps({"id": "gsm8k_1094", "model": "m", "yontem": "cot", "dogru_cevap": 25.0,
+                                                  "tahmin": 0.25, "dogru_mu": False, "ham_cikti": "\\boxed{0.25}"}) + "\n",
+                                      encoding="utf-8")
+    df = analiz.yukle(tmp_path)
+    assert df.loc[0, "dogru_mu"] and df.loc[0, "tahmin"] == 25
+
+
 def test_pal_dogrulama_model_cagirmaz(sahte_ollama, tmp_path):
     """Parça 1'de soru başına 3 model çağrısı olur (cot, pal, zero_shot); pal_dogrulama 0 ekler."""
     sahte_ollama.yanitla(lambda p, g: "```python\ncevap = 5\n```" if "Python programı" in p else "\\boxed{5}")

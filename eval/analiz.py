@@ -107,12 +107,13 @@ def yukle(klasor: Path) -> pd.DataFrame:
 
 
 def ayrac_duzelt(df: pd.DataFrame) -> pd.DataFrame:
-    """Bu kural eklenmeden önceki kayıtlar için: "2,625" ondalık okunduğunda doğruysa doğru say."""
+    """Bu kurallar eklenmeden önceki kayıtlar için: "2,625" ondalık okunduğunda ya da yüzde cevaplı
+    soruda 0.7 = %70 okunduğunda doğruysa doğru say (bkz. eval.calistir.notlandir)."""
     from eval.calistir import notlandir
     if "ham_cikti" not in df:
         return df
     for i in df.index[~df["dogru_mu"] & df["tahmin"].notna() & df["dogru_cevap"].notna()]:
-        tahmin, ayrac = notlandir(df.at[i, "tahmin"], df.at[i, "dogru_cevap"], df.at[i, "ham_cikti"])
+        tahmin, ayrac = notlandir(df.at[i, "tahmin"], df.at[i, "dogru_cevap"], df.at[i, "ham_cikti"], df.at[i, "id"])
         if ayrac:
             df.at[i, "tahmin"], df.at[i, "dogru_mu"] = tahmin, True
     return df
